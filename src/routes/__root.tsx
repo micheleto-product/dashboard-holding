@@ -18,6 +18,7 @@ import { Toaster } from "@/components/ui/sonner";
 import { AppSidebar } from "@/components/bi/app-sidebar";
 import { AppHeader } from "@/components/bi/app-header";
 import { AppStateProvider, THEME_SCRIPT } from "@/components/bi/app-state";
+import { GrowthProvider } from "@/components/bi/growth-state";
 
 function NotFoundComponent() {
   return (
@@ -133,6 +134,7 @@ function RootComponent() {
   return (
     <QueryClientProvider client={queryClient}>
       <AppStateProvider>
+        <GrowthProvider>
         <TooltipProvider delayDuration={200}>
           <SidebarProvider>
             <div className="flex min-h-screen w-full">
@@ -148,6 +150,7 @@ function RootComponent() {
           </SidebarProvider>
         </TooltipProvider>
         <Toaster position="bottom-right" />
+        </GrowthProvider>
       </AppStateProvider>
     </QueryClientProvider>
   );

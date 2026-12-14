@@ -18,6 +18,7 @@ export type BrandSummary = {
   investment: number;
   leads: number;
   qualifiedLeads: number;
+  customers: number;
   cac: number;
   roas: number;
   goalPct: number;
@@ -49,6 +50,7 @@ export function getBrandSummary(brand: Brand, period: PeriodState): BrandSummary
     investment,
     leads,
     qualifiedLeads,
+    customers,
     cac: investment / customers,
     roas: revenue / investment,
     goalPct,
@@ -76,7 +78,7 @@ export function getHoldingSummary(period: PeriodState, brands: Brand[] = BRANDS)
     totals: {
       revenue,
       investment,
-      cac: weighted((s) => s.cac, (s) => s.qualifiedLeads),
+      cac: investment / Math.max(1, sum((s) => s.customers)),
       roas: revenue / investment,
       qualifiedLeads: sum((s) => s.qualifiedLeads),
     },
