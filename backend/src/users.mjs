@@ -42,8 +42,10 @@ export function normalizeCorporateUser(u) {
     holdingName: String(u.holdingName || "Micheleto Company"),
     accessLevel: ACCESS_LEVELS[u.accessLevel] ? u.accessLevel : defaultAccessLevel(u.role),
     active: u.active !== false,
-    brands: Array.isArray(u.brands) && u.brands.length ? u.brands.map(String) : ["*"],
-    channels: Array.isArray(u.channels) && u.channels.length ? u.channels.map(String) : ["*"],
+    // Fail-closed: sem escopo explícito, só visão total (dono/CEO/diretor/C-Level)
+    // recebe "*"; gestor de canal sem canais não enxerga nada.
+    brands: Array.isArray(u.brands) && u.brands.length ? u.brands.map(String) : FULL_ACCESS_ROLES.includes(u.role) ? ["*"] : [],
+    channels: Array.isArray(u.channels) && u.channels.length ? u.channels.map(String) : FULL_ACCESS_ROLES.includes(u.role) ? ["*"] : [],
   };
 }
 export const canManageAccounts = (u) => Boolean(u) && u.active !== false && ["admin","co-admin"].includes(normalizeCorporateUser(u).accessLevel);
@@ -116,8 +118,9 @@ export function cookieValue(req, name) {
 /** Diretor de Marketing, CEO, dono e C-Levels veem tudo; gestor de canal só o canal dele. */
 export const FULL_ACCESS_ROLES = ["owner","ceo","vp-marketing","marketing-director","cfo","coo","cto","cmo","cro"];
 export function canViewChannel(user, sectionId) {
-  if (!user) return false;
+  if (!user || user.active === false) return false;
   if (FULL_ACCESS_ROLES.includes(user.role) || user.channels?.includes("*")) return true;
+  if (user.channels?.includes("midias") && ["facebook","instagram","linkedin","tiktok"].includes(sectionId)) return true;
   return user.channels?.includes(sectionId) ?? false;
 }
 

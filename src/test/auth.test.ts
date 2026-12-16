@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { PRESENTATION_USERS, canViewBrand, parseSession, resolveApiUrl } from "@/lib/bi/auth";
+import { PRESENTATION_USERS, canViewBrand, canViewSection, normalizeUser, parseSession, resolveApiUrl } from "@/lib/bi/auth";
 
 describe("login corporativo", () => {
   it("tem dono, VP, diretor de marketing e C-Levels individuais", () => {
@@ -139,5 +139,18 @@ describe("resolveApiUrl", () => {
   });
   it("variável explícita vence", () => {
     expect(resolveApiUrl("https://api.exemplo.com/", "sinal-tawny.vercel.app")).toBe("https://api.exemplo.com");
+  });
+});
+
+describe("escopo fail-closed", () => {
+  it("gestor de canal sem canais liberados não vê nada", () => {
+    const gestor = normalizeUser({ ...PRESENTATION_USERS.find((u) => u.id === "gestor-midias")!, brands: [], channels: [] });
+    expect(gestor.channels).toEqual([]);
+    expect(canViewSection(gestor, "linkedin")).toBe(false);
+    expect(canViewBrand(gestor, "sinal")).toBe(false);
+  });
+  it("dono sem escopo explícito mantém visão total", () => {
+    const dono = normalizeUser({ ...PRESENTATION_USERS[0]!, brands: [], channels: [] });
+    expect(dono.channels).toEqual(["*"]);
   });
 });

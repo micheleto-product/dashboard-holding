@@ -288,8 +288,14 @@ export function normalizeUser(user: CorporateUser): CorporateUser {
     holdingName: user.holdingName || DEFAULT_HOLDING.name,
     accessLevel,
     active: user.active !== false,
-    brands: user.brands?.length ? user.brands : ["*"],
-    channels: user.channels?.length ? user.channels : ["*"],
+    // Fail-closed: sem escopo explícito, só cargo de visão total enxerga tudo.
+    // Gestor de canal sem canais liberados não vê nada, nunca tudo por padrão.
+    brands: user.brands?.length ? user.brands : FULL_ACCESS_ROLES.includes(user.role) ? ["*"] : [],
+    channels: user.channels?.length
+      ? user.channels
+      : FULL_ACCESS_ROLES.includes(user.role)
+        ? ["*"]
+        : [],
   };
 }
 export function hasFullAccess(user: CorporateUser | null): boolean {

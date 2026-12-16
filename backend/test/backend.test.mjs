@@ -9,6 +9,7 @@ import { loadConfig } from "../src/config.mjs";
 import { buildAuthorizeUrl, normalizeOrganizationMetrics } from "../src/linkedin.mjs";
 import { RateLimiter, redact, safeEqual } from "../src/security.mjs";
 import { Store } from "../src/store.mjs";
+import { normalizeCorporateUser, canViewChannel } from "../src/users.mjs";
 
 const encryptionKey = randomBytes(32).toString("base64");
 
@@ -322,4 +323,12 @@ test("config Vercel: mesma origem, redirect LinkedIn e /tmp efêmero", () => {
   assert.equal(config.linkedin.redirectUri, "https://sinal-tawny.vercel.app/api/auth/linkedin/callback");
   assert.equal(config.dataDir, "/tmp/sinal-data");
   assert.equal(config.trustProxy, true);
+});
+
+test("escopo fail-closed: gestor sem canais não vê nada, dono mantém visão total", () => {
+  const gestor = normalizeCorporateUser({ id: "g", role: "channel-manager", brands: [], channels: [] });
+  assert.deepEqual(gestor.channels, []);
+  assert.equal(canViewChannel(gestor, "linkedin"), false);
+  const dono = normalizeCorporateUser({ id: "d", role: "owner" });
+  assert.deepEqual(dono.channels, ["*"]);
 });

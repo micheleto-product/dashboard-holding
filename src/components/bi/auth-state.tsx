@@ -39,8 +39,33 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<CorporateUser | null>(null);
   const [ready, setReady] = useState(false);
   useEffect(() => {
-    setUser(parseSession(localStorage.getItem(SESSION_KEY)));
-    setReady(true);
+    const stored = parseSession(localStorage.getItem(SESSION_KEY));
+    if (!SINAL_API_URL) {
+      setUser(stored);
+      setReady(true);
+      return;
+    }
+    // Produção: sessão real é a do servidor (cookie HttpOnly). Valida em
+    // /auth/me; snapshot local de conta desativada/expirada não entra, e
+    // cookie válido entra mesmo sem snapshot. Apresentação local antiga
+    // (sem senha) não vale mais no domínio com back-end.
+    fetch(`${SINAL_API_URL}/auth/me`, { credentials: "include" })
+      .then(async (res) => {
+        const data = await res.json().catch(() => ({}));
+        if (res.ok && data.user) {
+          const u = normalizeUser({ ...data.user, mode: "api" });
+          localStorage.setItem(
+            SESSION_KEY,
+            JSON.stringify({ user: u, expiresAt: Date.now() + SESSION_TTL_MS }),
+          );
+          setUser(u);
+        } else {
+          localStorage.removeItem(SESSION_KEY);
+          setUser(null);
+        }
+      })
+      .catch(() => setUser(stored?.mode === "api" ? stored : null))
+      .finally(() => setReady(true));
   }, []);
   const login = useCallback((u: CorporateUser) => {
     localStorage.setItem(
@@ -214,7 +239,7 @@ function LoginScreen({ onLogin }: { onLogin: (u: CorporateUser) => void }) {
             Criar conta
           </button>
         </div>
-        <div className="grid gap-4 md:grid-cols-2">
+        <div className={`grid gap-4 ${SINAL_API_URL ? "mx-auto max-w-md" : "md:grid-cols-2"}`}>
           {tab === "criar" ? (
             <form onSubmit={createHolding} className="rounded-2xl border bg-card p-5 shadow-sm">
               <h2 className="flex items-center gap-2 font-semibold">
@@ -284,8 +309,10 @@ function LoginScreen({ onLogin }: { onLogin: (u: CorporateUser) => void }) {
                 {loading ? "Criando..." : "Criar conta e entrar como administrador"}
               </Button>
               <p className="mt-3 flex gap-2 text-xs text-muted-foreground">
-                <ShieldCheck className="h-4 w-4 shrink-0 text-primary" /> Sem back-end publicado,
-                esta é conta de apresentação neste aparelho e nenhuma senha é guardada no navegador.
+                <ShieldCheck className="h-4 w-4 shrink-0 text-primary" />{" "}
+                {SINAL_API_URL
+                  ? "Senha guardada só como hash no servidor. Você entra como Dono/Administrador da holding."
+                  : "Sem back-end publicado, esta é conta de apresentação neste aparelho e nenhuma senha é guardada no navegador."}
               </p>
             </form>
           ) : (
@@ -334,6 +361,7 @@ function LoginScreen({ onLogin }: { onLogin: (u: CorporateUser) => void }) {
               </p>
             </form>
           )}
+          {!SINAL_API_URL && (
           <div className="rounded-2xl border bg-card p-5 shadow-sm">
             <h2 className="flex items-center gap-2 font-semibold">
               <Building2 className="h-5 w-5 text-primary" /> Acesso de apresentação
@@ -363,6 +391,7 @@ function LoginScreen({ onLogin }: { onLogin: (u: CorporateUser) => void }) {
               ))}
             </div>
           </div>
+          )}
         </div>
       </div>
     </div>
