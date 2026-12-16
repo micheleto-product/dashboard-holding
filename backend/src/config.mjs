@@ -1,5 +1,6 @@
 import { readFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
+import { parseCorporateUsers } from "./users.mjs";
 
 /** Carrega .env local (sem dependências). Variáveis reais do ambiente vencem. */
 export function loadDotEnv(dir = process.cwd()) {
@@ -41,6 +42,8 @@ export function loadConfig(env = process.env) {
     syncIntervalMinutes: int(env.SYNC_INTERVAL_MINUTES, 15),
     dataDir: env.DATA_DIR || "./data",
     trustProxy: env.TRUST_PROXY === "true",
+    sessionSecret: env.SESSION_SECRET || "",
+    corporateUsers: parseCorporateUsers(env.CORPORATE_USERS_JSON || ""),
   };
   config.missingForOAuth = [
     ["LINKEDIN_CLIENT_ID", config.linkedin.clientId],

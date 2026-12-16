@@ -16,6 +16,7 @@ import {
   safeEqual,
 } from "./security.mjs";
 import { LINKEDIN_BRAND, syncLinkedIn } from "./sync.mjs";
+import { authenticateCorporateUser, clearSessionCookie, cookieValue, createSessionToken, publicUser, sessionCookie, verifySessionToken } from "./users.mjs";
 
 const MAX_BODY_BYTES = 16_384;
 const STATE_TTL_MS = 10 * 60_000;
@@ -26,12 +27,13 @@ export function createApp({ config, store, fetchImpl = fetch }) {
   const pendingStates = new Map();
   let syncInFlight = null;
 
-  function send(req, res, status, body) {
-    const headers = { ...SECURITY_HEADERS };
+  function send(req, res, status, body, extraHeaders = {}) {
+    const headers = { ...SECURITY_HEADERS, ...extraHeaders };
     const origin = req.headers.origin;
     if (origin && origin === config.frontendOrigin) {
       headers["access-control-allow-origin"] = origin;
       headers["access-control-allow-headers"] = "content-type, x-api-key, authorization";
+      headers["access-control-allow-credentials"] = "true";
       headers["access-control-allow-methods"] = "GET, POST, OPTIONS";
       headers["vary"] = "Origin";
     }
@@ -113,6 +115,26 @@ export function createApp({ config, store, fetchImpl = fetch }) {
           },
           syncIntervalMinutes: config.syncIntervalMinutes,
         });
+      }
+
+      // Login corporativo individual (dono e C-Levels). Fail-closed sem SESSION_SECRET/usuários.
+      if (req.method === "POST" && path === "/auth/login") {
+        if (!config.sessionSecret || !config.corporateUsers.length) return fail(req, res, 503, "login_not_configured");
+        const body = await readBody(req).catch(() => null);
+        if (!body?.email || !body?.password) return fail(req, res, 400, "email_password_required");
+        const user = authenticateCorporateUser(config.corporateUsers, body.email, body.password);
+        if (!user) { log("warn", "login corporativo recusado", { ip }); return fail(req, res, 401, "invalid_credentials"); }
+        const token = createSessionToken(user, config.sessionSecret);
+        log("info", "login corporativo", { user: user.id, role: user.role });
+        return send(req, res, 200, { ok: true, user: publicUser(user) }, { "set-cookie": sessionCookie(token) });
+      }
+      if (req.method === "POST" && path === "/auth/logout") {
+        return send(req, res, 200, { ok: true }, { "set-cookie": clearSessionCookie });
+      }
+      if (req.method === "GET" && path === "/auth/me") {
+        const user = verifySessionToken(cookieValue(req, "sinal_session"), config.sessionSecret, config.corporateUsers);
+        if (!user) return fail(req, res, 401, "unauthorized");
+        return send(req, res, 200, { ok: true, user: publicUser(user) });
       }
 
       // Início do OAuth: só admin gera a URL (state aleatório, uso único).

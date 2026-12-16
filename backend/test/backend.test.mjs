@@ -182,3 +182,36 @@ test("fluxo OAuth completo com LinkedIn simulado grava snapshot real da API", as
     assert.equal(body.snapshot.metrics.likes, 3);
   });
 });
+
+test("login corporativo individual com papéis, sessão e logout", async () => {
+  const { hashPassword } = await import("../src/users.mjs");
+  const users = [
+    { id: "guilherme", name: "Guilherme Micheleto", email: "guilherme@empresa.com", role: "owner", brands: ["*"], passwordHash: hashPassword("senha-teste-forte") },
+    { id: "vp", name: "VP Marketing", email: "vp@empresa.com", role: "vp-marketing", brands: ["*"], passwordHash: hashPassword("outra-senha-forte") },
+  ];
+  const config = makeConfig({ SESSION_SECRET: "segredo-de-teste-com-32-caracteres!!", CORPORATE_USERS_JSON: JSON.stringify(users) });
+  await withServer(config, fetch, async (base) => {
+    const wrong = await fetch(`${base}/auth/login`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email: "guilherme@empresa.com", password: "errada" }) });
+    assert.equal(wrong.status, 401);
+    const ok = await fetch(`${base}/auth/login`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email: "guilherme@empresa.com", password: "senha-teste-forte" }) });
+    assert.equal(ok.status, 200);
+    const data = await ok.json();
+    assert.equal(data.user.role, "owner");
+    assert.equal(data.user.roleLabel, "Dono");
+    assert.ok(!JSON.stringify(data).includes("passwordHash"));
+    const cookie = ok.headers.get("set-cookie");
+    assert.ok(cookie.includes("HttpOnly") && cookie.includes("Secure") && cookie.includes("SameSite=Lax"));
+    const me = await fetch(`${base}/auth/me`, { headers: { cookie: cookie.split(";")[0] } });
+    assert.equal(me.status, 200);
+    assert.equal((await me.json()).user.id, "guilherme");
+    const anon = await fetch(`${base}/auth/me`);
+    assert.equal(anon.status, 401);
+    const out = await fetch(`${base}/auth/logout`, { method: "POST" });
+    assert.ok(out.headers.get("set-cookie").includes("Max-Age=0"));
+  });
+  // Sem SESSION_SECRET/usuários, login fica fechado (fail-closed).
+  await withServer(makeConfig(), fetch, async (base) => {
+    const res = await fetch(`${base}/auth/login`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email: "a@b.com", password: "x" }) });
+    assert.equal(res.status, 503);
+  });
+});

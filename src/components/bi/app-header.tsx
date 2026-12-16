@@ -9,6 +9,7 @@ import { getSection } from "@/lib/bi/sections.meta";
 import { PeriodFilter } from "./period-filter";
 import { IntegrationsSheet } from "./integrations-sheet";
 import { useAppState } from "./app-state";
+import { UserMenu } from "./auth-state";
 
 function useCrumbs(): { label: string; to?: "/" }[] {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
@@ -53,6 +54,7 @@ export function AppHeader() {
             </Button>
           }
         />
+        <UserMenu />
         <Button variant="ghost" size="icon" onClick={toggleTheme} aria-label={theme === "dark" ? "Usar tema claro" : "Usar tema escuro"}>
           {theme === "dark" ? <Sun /> : <Moon />}
         </Button>

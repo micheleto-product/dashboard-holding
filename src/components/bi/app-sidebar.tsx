@@ -26,6 +26,8 @@ import { BRANDS, getBrand, HOLDING_NAME } from "@/lib/bi/brands";
 import { DEFAULT_BRAND_SECTION, navigationGroups, type NavigationItem } from "@/lib/bi/navigation";
 import { useAppState } from "./app-state";
 import { cn } from "@/lib/utils";
+import { useAuth } from "./auth-state";
+import { canViewSection, hasFullAccess } from "@/lib/bi/auth";
 
 export function BrandMark({ initials, className }: { initials: string; className?: string }) {
   return (
@@ -108,7 +110,14 @@ export function AppSidebar() {
   const { brandId } = useAppState();
   const { pathname, brandId: routeBrand, sectionId } = useCurrentBrandSection();
   const brand = getBrand(routeBrand ?? brandId) ?? BRANDS[0]!;
-  const groups = navigationGroups(brand.name);
+  const { user } = useAuth();
+  // Gestor/coordenador de canal: só o canal dele, em todas as empresas.
+  const groups = navigationGroups(brand.name)
+    .map((g) => ({ ...g, items: g.items.filter((item) =>
+      hasFullAccess(user) ? true
+      : item.target.kind === "brand-section" ? canViewSection(user, item.target.section)
+      : false) }))
+    .filter((g) => g.items.length > 0);
 
   const isActive = (item: NavigationItem) => {
     switch (item.target.kind) {

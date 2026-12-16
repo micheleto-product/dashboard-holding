@@ -16,6 +16,8 @@ import {
   LINKEDIN_REAL_SNAPSHOT,
 } from "@/lib/bi/media-connectors";
 import { Badge } from "@/components/ui/badge";
+import { useAuth } from "@/components/bi/auth-state";
+import { canViewSection, permissionLabel } from "@/lib/bi/auth";
 
 export const Route = createFileRoute("/marca/$brandId/$section")({
   loader: ({ params }) => {
@@ -60,7 +62,20 @@ function BrandSectionPage() {
     setBrandId(brandId);
   }, [brandId, setBrandId]);
 
+  const { user } = useAuth();
   const data = useMemo(() => getSectionData(brand, sectionId, period), [brand, sectionId, period]);
+  if (!canViewSection(user, sectionId)) {
+    return (
+      <div className="mx-auto max-w-xl p-6">
+        <div className="rounded-2xl border bg-card p-6 text-center">
+          <h1 className="text-xl font-semibold">Sem acesso a este canal</h1>
+          <p className="mt-2 text-sm text-muted-foreground">
+            Seu cargo vê {user ? permissionLabel(user) : "apenas o canal dele"}. Diretor de Marketing e CEO veem tudo.
+          </p>
+        </div>
+      </div>
+    );
+  }
   if (!data) return null;
 
   return (
