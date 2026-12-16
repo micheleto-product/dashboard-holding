@@ -1,4 +1,4 @@
-import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
+import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 
 /** Comparação em tempo constante (via hash, aceita tamanhos diferentes). */
 export function safeEqual(a, b) {
@@ -86,4 +86,25 @@ export function log(level, message, meta = {}) {
     Object.entries(meta).map(([k, v]) => [k, redact(v)]),
   );
   console.log(JSON.stringify({ ts: new Date().toISOString(), level, message: redact(message), ...safeMeta }));
+}
+
+/**
+ * State OAuth assinado (stateless): funciona em serverless, onde o callback
+ * pode cair em outra instância sem memória compartilhada. Formato
+ * expiracao.nonce.assinatura, validade curta, segredo só do ambiente.
+ * O código do LinkedIn é de uso único, o que limita replay dentro da janela.
+ */
+export function signedState(secret, ttlMs = 10 * 60_000, now = Date.now()) {
+  const payload = `${now + ttlMs}.${randomBytes(24).toString("base64url")}`;
+  const sig = createHmac("sha256", secret).update(payload).digest("base64url");
+  return `${payload}.${sig}`;
+}
+export function verifySignedState(state, secret, now = Date.now()) {
+  if (!state || !secret) return false;
+  const parts = String(state).split(".");
+  if (parts.length !== 3) return false;
+  const [exp, nonce, sig] = parts;
+  if (!/^\d+$/.test(exp) || Number(exp) <= now || nonce.length < 16) return false;
+  const expected = createHmac("sha256", secret).update(`${exp}.${nonce}`).digest("base64url");
+  return safeEqual(sig, expected);
 }

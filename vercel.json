@@ -29,5 +29,11 @@
       ],
       "source": "/(.*)"
     }
+  ],
+  "crons": [
+    {
+      "path": "/api/cron/linkedin",
+      "schedule": "0 12 * * *"
+    }
   ]
 }

@@ -274,3 +274,52 @@ test("contas da holding: admin cria produção/exportação, coadmin não cria a
     assert.ok(store.loadAccounts().length >= 5);
   });
 });
+
+test("rotas /api/* da Vercel e aliases funcionam na mesma origem", async () => {
+  const { canonicalPath } = await import("../src/app.mjs");
+  assert.equal(canonicalPath("/api/auth/login"), "/auth/login");
+  assert.equal(canonicalPath("/api/auth/linkedin/callback"), "/auth/linkedin/callback");
+  assert.equal(canonicalPath("/api/accounts"), "/api/accounts");
+  assert.equal(canonicalPath("/accounts"), "/api/accounts");
+  assert.equal(canonicalPath("/api/health"), "/health");
+  assert.equal(canonicalPath("/api/cron/linkedin"), "/cron/linkedin");
+  const config = makeConfig({ SESSION_SECRET: "segredo-de-teste-longo" });
+  await withServer(config, fetch, async (base) => {
+    const health = await fetch(`${base}/api/health`);
+    assert.equal(health.status, 200);
+    const login = await fetch(`${base}/api/auth/login`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ email: "a@b.com", password: "x" }),
+    });
+    assert.equal(login.status, 503); // sem usuários: fail-closed, não finge login
+  });
+});
+
+test("state OAuth assinado valida entre instâncias e recusa adulteração", async () => {
+  const { signedState, verifySignedState } = await import("../src/security.mjs");
+  const state = signedState("segredo-do-ambiente", 60_000);
+  assert.equal(verifySignedState(state, "segredo-do-ambiente"), true);
+  assert.equal(verifySignedState(state, "outro-segredo"), false);
+  assert.equal(verifySignedState(`${state}x`, "segredo-do-ambiente"), false);
+  assert.equal(verifySignedState(signedState("s", -1), "s"), false);
+});
+
+test("cron exige CRON_SECRET ou admin, fail-closed", async () => {
+  const config = makeConfig({ CRON_SECRET: "cron-segredo-teste" });
+  const fetchImpl = async () => { throw new Error("sem rede no teste"); };
+  await withServer(config, fetchImpl, async (base) => {
+    const anon = await fetch(`${base}/api/cron/linkedin`);
+    assert.equal(anon.status, 401);
+    const wrong = await fetch(`${base}/api/cron/linkedin`, { headers: { authorization: "Bearer errado" } });
+    assert.equal(wrong.status, 401);
+  });
+});
+
+test("config Vercel: mesma origem, redirect LinkedIn e /tmp efêmero", () => {
+  const config = loadConfig({ VERCEL: "1", VERCEL_PROJECT_PRODUCTION_URL: "sinal-tawny.vercel.app" });
+  assert.equal(config.frontendOrigin, "https://sinal-tawny.vercel.app");
+  assert.equal(config.linkedin.redirectUri, "https://sinal-tawny.vercel.app/api/auth/linkedin/callback");
+  assert.equal(config.dataDir, "/tmp/sinal-data");
+  assert.equal(config.trustProxy, true);
+});

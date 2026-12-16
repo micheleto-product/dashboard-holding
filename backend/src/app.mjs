@@ -12,8 +12,9 @@ import {
   canAccessBrand,
   clientIp,
   log,
-  randomState,
   safeEqual,
+  signedState,
+  verifySignedState,
 } from "./security.mjs";
 import { LINKEDIN_BRAND, syncLinkedIn } from "./sync.mjs";
 import { authenticateCorporateUser, buildCorporateAccount, canManageAccounts, clearSessionCookie, cookieValue, createSessionToken, normalizeCorporateUser, publicUser, sessionCookie, validateAccountInput, verifySessionToken } from "./users.mjs";
@@ -21,11 +22,27 @@ import { authenticateCorporateUser, buildCorporateAccount, canManageAccounts, cl
 const MAX_BODY_BYTES = 16_384;
 const STATE_TTL_MS = 10 * 60_000;
 
-export function createApp({ config, store, fetchImpl = fetch }) {
+// Na Vercel a API vive em /api/* na mesma origem do front; fora dela as
+// rotas históricas são /auth/* e /api/*. Canonicaliza os dois formatos.
+export function canonicalPath(path) {
+  if (path === "/api/health") return "/health";
+  if (path.startsWith("/api/auth/")) return path.slice(4);
+  if (path.startsWith("/api/cron/")) return path.slice(4);
+  for (const alias of ["/accounts", "/status", "/metrics/", "/sync/", "/disconnect/"]) {
+    if (path === alias.replace(/\/$/, "") || path.startsWith(alias)) return `/api${path}`;
+  }
+  return path;
+}
+
+export function createHandler({ config, store, fetchImpl = fetch }) {
   const limiter = new RateLimiter({ limit: 60, windowMs: 60_000 });
   const authLimiter = new RateLimiter({ limit: 10, windowMs: 60_000 });
-  const pendingStates = new Map();
   let syncInFlight = null;
+  // Segredo do state OAuth: reusa segredos do ambiente, nunca valor no código.
+  const stateSecret = config.sessionSecret || config.tokenEncryptionKey || config.adminApiKey;
+  // Defesa extra contra replay na mesma instância; entre instâncias quem
+  // garante uso único é o próprio código OAuth do LinkedIn.
+  const usedStates = new Set();
 
   function send(req, res, status, body, extraHeaders = {}) {
     const headers = { ...SECURITY_HEADERS, ...extraHeaders };
@@ -95,9 +112,9 @@ export function createApp({ config, store, fetchImpl = fetch }) {
     return account;
   };
 
-  const server = createServer(async (req, res) => {
+  return async (req, res) => {
     const url = new URL(req.url || "/", "http://localhost");
-    const path = url.pathname;
+    const path = canonicalPath(url.pathname);
     const ip = clientIp(req, config.trustProxy);
 
     try {
@@ -220,9 +237,7 @@ export function createApp({ config, store, fetchImpl = fetch }) {
             missingConfig: config.missingForOAuth,
           });
         }
-        for (const [old,exp] of pendingStates) if(exp<=Date.now()) pendingStates.delete(old);
-        const state = randomState();
-        pendingStates.set(state, Date.now() + STATE_TTL_MS);
+        const state = signedState(stateSecret, STATE_TTL_MS);
         return send(req, res, 200, {
           ok: true,
           authorizeUrl: buildAuthorizeUrl(config, state),
@@ -234,9 +249,8 @@ export function createApp({ config, store, fetchImpl = fetch }) {
         const code = url.searchParams.get("code") || "";
         const state = url.searchParams.get("state") || "";
         const oauthError = url.searchParams.get("error");
-        const expiresAt = pendingStates.get(state);
-        pendingStates.delete(state);
-        const validState = Boolean(expiresAt) && expiresAt > Date.now() && state.length >= 32;
+        const validState = verifySignedState(state, stateSecret) && !usedStates.has(state);
+        if (validState) { usedStates.add(state); if (usedStates.size > 1000) usedStates.clear(); }
         if (oauthError) {
           log("warn", "oauth linkedin recusado pelo usuário", { error: oauthError });
           return redirect(res, config.frontendRedirectUrl, "linkedin=recusado");
@@ -259,6 +273,16 @@ export function createApp({ config, store, fetchImpl = fetch }) {
         log("info", "linkedin conectado via oauth", { member: user.name || "sem nome" });
         runSync().catch(() => {});
         return redirect(res, config.frontendRedirectUrl, "linkedin=conectado");
+      }
+
+      // Cron da Vercel (Hobby: 1x/dia). Fail-closed: exige CRON_SECRET
+      // (a Vercel envia Authorization: Bearer <CRON_SECRET>) ou chave admin.
+      if (req.method === "GET" && path === "/cron/linkedin") {
+        const bearer = (req.headers.authorization || "").replace(/^Bearer\s+/i, "");
+        const cronOk = config.cronSecret && safeEqual(bearer, config.cronSecret);
+        if (!cronOk && !requireAuth(req, res, { adminOnly: true })) return;
+        const result = await runSync();
+        return send(req, res, result.ok ? 200 : 409, result);
       }
 
       if (req.method === "POST" && path === "/api/sync/linkedin") {
@@ -313,9 +337,11 @@ export function createApp({ config, store, fetchImpl = fetch }) {
       log("error", "erro na requisição", { path, error: err.message });
       if (!res.headersSent) fail(req, res, 500, "internal_error");
     }
-  });
+  };
+}
 
-  return server;
+export function createApp(options) {
+  return createServer(createHandler(options));
 }
 
 function redirect(res, base, query) {

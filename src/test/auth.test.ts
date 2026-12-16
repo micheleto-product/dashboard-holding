@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { PRESENTATION_USERS, canViewBrand, parseSession } from "@/lib/bi/auth";
+import { PRESENTATION_USERS, canViewBrand, parseSession, resolveApiUrl } from "@/lib/bi/auth";
 
 describe("login corporativo", () => {
   it("tem dono, VP, diretor de marketing e C-Levels individuais", () => {
@@ -126,5 +126,18 @@ describe("contas ligadas à holding e níveis de acesso", () => {
         admin,
       ),
     ).toContain("Já existe");
+  });
+});
+
+
+describe("resolveApiUrl", () => {
+  it("na Vercel usa API mesma origem /api", () => {
+    expect(resolveApiUrl(undefined, "sinal-tawny.vercel.app")).toBe("/api");
+  });
+  it("no GitHub Pages não finge back-end", () => {
+    expect(resolveApiUrl(undefined, "micheleto-product.github.io")).toBeUndefined();
+  });
+  it("variável explícita vence", () => {
+    expect(resolveApiUrl("https://api.exemplo.com/", "sinal-tawny.vercel.app")).toBe("https://api.exemplo.com");
   });
 });

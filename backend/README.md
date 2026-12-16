@@ -4,10 +4,36 @@ Servidor Node sem dependências externas (Node 20+) que guarda as integrações
 oficiais do Sinal. Primeira integração: **LinkedIn na Micheleto Growth**,
 com OAuth oficial e atualização automática por polling.
 
-O front continua no GitHub Pages. O back-end precisa rodar em um servidor
-com HTTPS (o LinkedIn exige redirect URI pública e segura), por exemplo
-Cloudflare, Render, Railway, Fly.io ou uma VPS. GitHub Pages sozinho não
-roda back-end nem guarda segredo.
+## Produção gratuita na Vercel (front + API mesma origem)
+
+- Front: https://sinal-tawny.vercel.app (projeto `sinal`, plano Hobby)
+- API serverless: https://sinal-tawny.vercel.app/api/health
+  (rota de servidor `src/routes/api/$.ts` delegando para `backend/`;
+  push na `main` dispara deploy automático)
+- Login real: `POST /api/auth/login`; contas: `/api/accounts`;
+  métricas: `/api/metrics/linkedin?brand=micheleto-growth`
+- Redirect URI para cadastrar no app do LinkedIn (exatamente esta):
+  `https://sinal-tawny.vercel.app/api/auth/linkedin/callback`
+- Cron diário (limite do Hobby): `/api/cron/linkedin` às 12:00 UTC,
+  protegido por `CRON_SECRET`. Polling fino continua sob demanda quando
+  o dashboard pede métrica vencida.
+
+Variáveis de ambiente do projeto na Vercel (Production; valores só lá,
+nunca no chat nem no repositório): `SESSION_SECRET`, `ADMIN_API_KEY`,
+`TOKEN_ENCRYPTION_KEY`, `CRON_SECRET`, `LINKEDIN_CLIENT_ID`,
+`LINKEDIN_CLIENT_SECRET` e, para o login do Dono persistir,
+`CORPORATE_USERS_JSON` com `passwordHash` scrypt (gerar com
+`printf 'senha' | node backend/src/hash-password.mjs` fora do chat).
+Sem essas variáveis a API responde fail-closed (503/401), sem fingir login.
+
+Limite honesto do serverless gratuito: o disco é `/tmp` efêmero por
+instância. Contas criadas pela tela, token do LinkedIn e snapshots podem
+resetar em cold start. O que persiste sem banco é o usuário vindo de
+`CORPORATE_USERS_JSON`. Persistência completa pede banco gratuito
+(ex.: Vercel Blob/KV ou Postgres free) ligado depois, sem mudar as rotas.
+
+GitHub Pages continua como reserva do front, sem back-end: lá vale só o
+acesso de apresentação.
 
 ## Como Guilherme autoriza o OAuth oficial do LinkedIn
 

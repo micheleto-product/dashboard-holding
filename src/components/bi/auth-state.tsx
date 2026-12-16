@@ -19,6 +19,7 @@ import {
   parseAccounts,
   parseSession,
   permissionLabel,
+  resolveApiUrl,
   type CorporateUser,
 } from "@/lib/bi/auth";
 
@@ -29,9 +30,9 @@ interface AuthCtx {
 const Ctx = createContext<AuthCtx>({ user: null, logout: () => {} });
 export const useAuth = () => useContext(Ctx);
 
-export const SINAL_API_URL = (import.meta.env["VITE_SINAL_API_URL"] as string | undefined)?.replace(
-  /\/$/,
-  "",
+export const SINAL_API_URL = resolveApiUrl(
+  import.meta.env["VITE_SINAL_API_URL"] as string | undefined,
+  typeof window !== "undefined" ? window.location.hostname : undefined,
 );
 
 export function AuthProvider({ children }: { children: ReactNode }) {
@@ -98,10 +99,16 @@ function LoginScreen({ onLogin }: { onLogin: (u: CorporateUser) => void }) {
         body: JSON.stringify({ email, password }),
       });
       const data = await res.json().catch(() => ({}));
+      if (res.status === 503)
+        throw new Error("not_configured");
       if (!res.ok || !data.user) throw new Error("invalid");
       onLogin(normalizeUser({ ...data.user, mode: "api" }));
-    } catch {
-      setError("E-mail ou senha inválidos. Confira e tente de novo.");
+    } catch (err) {
+      setError(
+        err instanceof Error && err.message === "not_configured"
+          ? "Back-end publicado, mas login real ainda aguarda as variáveis seguras na Vercel. Para apresentar agora, escolha seu cargo abaixo."
+          : "E-mail ou senha inválidos. Confira e tente de novo.",
+      );
     } finally {
       setLoading(false);
     }

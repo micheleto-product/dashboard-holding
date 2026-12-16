@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AssistenteRouteImport } from './routes/assistente'
 import { Route as ContasRouteImport } from './routes/contas'
+import { Route as ApiSplatRouteImport } from './routes/api/$'
 import { Route as GrowthViewRouteImport } from './routes/growth.$view'
 import { Route as MarcaBrandIdSectionRouteImport } from './routes/marca.$brandId.$section'
 
@@ -30,6 +31,11 @@ const ContasRoute = ContasRouteImport.update({
   path: '/contas',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiSplatRoute = ApiSplatRouteImport.update({
+  id: '/api/$',
+  path: '/api/$',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const GrowthViewRoute = GrowthViewRouteImport.update({
   id: '/growth/$view',
   path: '/growth/$view',
@@ -45,6 +51,7 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/assistente': typeof AssistenteRoute
   '/contas': typeof ContasRoute
+  '/api/$': typeof ApiSplatRoute
   '/growth/$view': typeof GrowthViewRoute
   '/marca/$brandId/$section': typeof MarcaBrandIdSectionRoute
 }
@@ -52,6 +59,7 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/assistente': typeof AssistenteRoute
   '/contas': typeof ContasRoute
+  '/api/$': typeof ApiSplatRoute
   '/growth/$view': typeof GrowthViewRoute
   '/marca/$brandId/$section': typeof MarcaBrandIdSectionRoute
 }
@@ -60,6 +68,7 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/assistente': typeof AssistenteRoute
   '/contas': typeof ContasRoute
+  '/api/$': typeof ApiSplatRoute
   '/growth/$view': typeof GrowthViewRoute
   '/marca/$brandId/$section': typeof MarcaBrandIdSectionRoute
 }
@@ -69,6 +78,7 @@ export interface FileRouteTypes {
     | '/'
     | '/assistente'
     | '/contas'
+    | '/api/$'
     | '/growth/$view'
     | '/marca/$brandId/$section'
   fileRoutesByTo: FileRoutesByTo
@@ -76,6 +86,7 @@ export interface FileRouteTypes {
     | '/'
     | '/assistente'
     | '/contas'
+    | '/api/$'
     | '/growth/$view'
     | '/marca/$brandId/$section'
   id:
@@ -83,6 +94,7 @@ export interface FileRouteTypes {
     | '/'
     | '/assistente'
     | '/contas'
+    | '/api/$'
     | '/growth/$view'
     | '/marca/$brandId/$section'
   fileRoutesById: FileRoutesById
@@ -91,6 +103,7 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AssistenteRoute: typeof AssistenteRoute
   ContasRoute: typeof ContasRoute
+  ApiSplatRoute: typeof ApiSplatRoute
   GrowthViewRoute: typeof GrowthViewRoute
   MarcaBrandIdSectionRoute: typeof MarcaBrandIdSectionRoute
 }
@@ -118,6 +131,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ContasRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/$': {
+      id: '/api/$'
+      path: '/api/$'
+      fullPath: '/api/$'
+      preLoaderRoute: typeof ApiSplatRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/growth/$view': {
       id: '/growth/$view'
       path: '/growth/$view'
@@ -139,6 +159,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AssistenteRoute: AssistenteRoute,
   ContasRoute: ContasRoute,
+  ApiSplatRoute: ApiSplatRoute,
   GrowthViewRoute: GrowthViewRoute,
   MarcaBrandIdSectionRoute: MarcaBrandIdSectionRoute,
 }

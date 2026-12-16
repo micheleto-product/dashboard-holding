@@ -447,3 +447,16 @@ export function parseSession(raw: string | null, now = Date.now()): CorporateUse
     return null;
   }
 }
+
+/**
+ * Base da API do Sinal. Prioridade: VITE_SINAL_API_URL explícita; na Vercel
+ * (sinal-tawny.vercel.app) a API serverless vive na mesma origem em /api;
+ * no GitHub Pages não há back-end, então fica undefined e o acesso de
+ * apresentação continua valendo, sem fingir login real.
+ */
+export function resolveApiUrl(envUrl: string | undefined, hostname: string | undefined): string | undefined {
+  const explicit = envUrl?.trim().replace(/\/$/, "");
+  if (explicit) return explicit;
+  if (hostname && (hostname === "sinal-tawny.vercel.app" || hostname.endsWith(".vercel.app"))) return "/api";
+  return undefined;
+}

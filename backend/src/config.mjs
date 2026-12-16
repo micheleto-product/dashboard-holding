@@ -20,16 +20,25 @@ const int = (v, fallback) => {
 };
 
 export function loadConfig(env = process.env) {
+  // Na Vercel (Hobby, gratuito) front e API vivem na mesma origem HTTPS:
+  // https://sinal-tawny.vercel.app e API em /api/*. Sem segredo no código:
+  // só o domínio público de produção entra como padrão.
+  const onVercel = env.VERCEL === "1" || Boolean(env.VERCEL_URL);
+  const productionHost = env.VERCEL_PROJECT_PRODUCTION_URL || (onVercel ? "sinal-tawny.vercel.app" : "");
+  const productionOrigin = productionHost ? `https://${productionHost}` : "";
   const config = {
     port: int(env.PORT, 8787),
-    frontendOrigin: env.FRONTEND_ORIGIN || "https://micheleto-product.github.io",
+    onVercel,
+    frontendOrigin: env.FRONTEND_ORIGIN || productionOrigin || "https://micheleto-product.github.io",
     frontendRedirectUrl:
       env.FRONTEND_REDIRECT_URL ||
-      "https://micheleto-product.github.io/dashboard-holding/",
+      (productionOrigin ? `${productionOrigin}/` : "https://micheleto-product.github.io/dashboard-holding/"),
     linkedin: {
       clientId: env.LINKEDIN_CLIENT_ID || "",
       clientSecret: env.LINKEDIN_CLIENT_SECRET || "",
-      redirectUri: env.LINKEDIN_REDIRECT_URI || "",
+      redirectUri:
+        env.LINKEDIN_REDIRECT_URI ||
+        (productionOrigin ? `${productionOrigin}/api/auth/linkedin/callback` : ""),
       scopes: (env.LINKEDIN_SCOPES || "openid profile email").trim(),
       apiVersion: env.LINKEDIN_API_VERSION || "202512",
       organizationId: env.LINKEDIN_ORGANIZATION_ID || "",
@@ -40,8 +49,12 @@ export function loadConfig(env = process.env) {
     // Admin usa ADMIN_API_KEY e enxerga todas. Segredos só via ambiente.
     viewerKeys: parseViewerKeys(env.VIEWER_API_KEYS || ""),
     syncIntervalMinutes: int(env.SYNC_INTERVAL_MINUTES, 15),
-    dataDir: env.DATA_DIR || "./data",
-    trustProxy: env.TRUST_PROXY === "true",
+    // Serverless: só /tmp é gravável e é efêmero por instância. Contas do
+    // dono via CORPORATE_USERS_JSON persistem; o resto é cache de apresentação
+    // até ligar um banco gratuito. Nunca fingir persistência que não existe.
+    dataDir: env.DATA_DIR || (onVercel ? "/tmp/sinal-data" : "./data"),
+    trustProxy: env.TRUST_PROXY === "true" || onVercel,
+    cronSecret: env.CRON_SECRET || "",
     sessionSecret: env.SESSION_SECRET || "",
     corporateUsers: parseCorporateUsers(env.CORPORATE_USERS_JSON || ""),
   };

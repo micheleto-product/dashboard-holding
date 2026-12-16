@@ -30,3 +30,9 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Back-end do Sinal
+backend/.env
+backend/data/
+
+.vercel/

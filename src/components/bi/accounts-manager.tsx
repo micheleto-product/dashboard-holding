@@ -61,7 +61,7 @@ export function AccountsManager() {
   }, []);
   useEffect(() => {
     if (!user || user.mode !== "api" || !SINAL_API_URL) return;
-    fetch(`${SINAL_API_URL}/api/accounts`, { credentials: "include" })
+    fetch(`${SINAL_API_URL}/accounts`, { credentials: "include" })
       .then(async (r) => {
         const d = await r.json().catch(() => ({}));
         if (r.ok && Array.isArray(d.accounts))
@@ -123,7 +123,7 @@ export function AccountsManager() {
         return;
       }
       try {
-        const res = await fetch(`${SINAL_API_URL}/api/accounts`, {
+        const res = await fetch(`${SINAL_API_URL}/accounts`, {
           method: "POST",
           credentials: "include",
           headers: { "content-type": "application/json" },
@@ -161,7 +161,7 @@ export function AccountsManager() {
       return;
     }
     if (user!.mode === "api" && SINAL_API_URL) {
-      const res = await fetch(`${SINAL_API_URL}/api/accounts/${encodeURIComponent(account.id)}`, {
+      const res = await fetch(`${SINAL_API_URL}/accounts/${encodeURIComponent(account.id)}`, {
         method: "PATCH",
         credentials: "include",
         headers: { "content-type": "application/json" },
