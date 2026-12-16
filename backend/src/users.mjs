@@ -29,6 +29,11 @@ export const ACCESS_LEVELS = {
   admin: "Administrador", "co-admin": "Coadministrador", exporter: "Exportação",
   viewer: "Visualizador", production: "Produção · só ver números",
 };
+/** Conta única do Guilherme/Dono. E-mails antigos são só alias de entrada. */
+export const PRIMARY_OWNER_EMAIL = "micheleto.ux@outlook.com";
+export const OWNER_EMAIL_ALIASES = [PRIMARY_OWNER_EMAIL, "micheleto.mkt@outlook.com", "guilherme@micheleto.company"];
+export const isOwnerEmail = (email) => OWNER_EMAIL_ALIASES.includes(String(email || "").trim().toLowerCase());
+export const canonicalAccountEmail = (email) => isOwnerEmail(email) ? PRIMARY_OWNER_EMAIL : String(email || "").trim().toLowerCase();
 export const KNOWN_CHANNELS = ["*","midias","revops","site-seo","meta-ads","facebook","instagram","linkedin","tiktok","eventos","pr","endomarketing","parcerias","email"];
 export function defaultAccessLevel(role) {
   if (role === "owner") return "admin";
@@ -36,17 +41,38 @@ export function defaultAccessLevel(role) {
   return "viewer";
 }
 export function normalizeCorporateUser(u) {
+  const owner = isOwnerEmail(u.email);
+  const role = owner ? "owner" : u.role;
   return {
     ...u,
-    holdingId: String(u.holdingId || "micheleto-company"),
-    holdingName: String(u.holdingName || "Micheleto Company"),
-    accessLevel: ACCESS_LEVELS[u.accessLevel] ? u.accessLevel : defaultAccessLevel(u.role),
+    ...(owner ? {
+      id: "guilherme-owner", name: "Guilherme Micheleto", email: PRIMARY_OWNER_EMAIL,
+      role, roleLabel: CORPORATE_ROLES.owner,
+      holdingId: "micheleto-company", holdingName: "Micheleto Company",
+      brands: ["*"], channels: ["*"],
+    } : { email: String(u.email || "").trim().toLowerCase() }),
+    holdingId: owner ? "micheleto-company" : String(u.holdingId || "micheleto-company"),
+    holdingName: owner ? "Micheleto Company" : String(u.holdingName || "Micheleto Company"),
+    accessLevel: owner ? "admin" : ACCESS_LEVELS[u.accessLevel] ? u.accessLevel : defaultAccessLevel(role),
     active: u.active !== false,
     // Fail-closed: sem escopo explícito, só visão total (dono/CEO/diretor/C-Level)
     // recebe "*"; gestor de canal sem canais não enxerga nada.
-    brands: Array.isArray(u.brands) && u.brands.length ? u.brands.map(String) : FULL_ACCESS_ROLES.includes(u.role) ? ["*"] : [],
-    channels: Array.isArray(u.channels) && u.channels.length ? u.channels.map(String) : FULL_ACCESS_ROLES.includes(u.role) ? ["*"] : [],
+    brands: owner ? ["*"] : Array.isArray(u.brands) && u.brands.length ? u.brands.map(String) : FULL_ACCESS_ROLES.includes(role) ? ["*"] : [],
+    channels: owner ? ["*"] : Array.isArray(u.channels) && u.channels.length ? u.channels.map(String) : FULL_ACCESS_ROLES.includes(role) ? ["*"] : [],
   };
+}
+/** Uma conta por pessoa/holding; alias antigo do Dono nunca vira segunda conta. */
+export function dedupeCorporateUsers(users) {
+  const byKey = new Map();
+  users.forEach((raw, index) => {
+    const user = normalizeCorporateUser(raw);
+    const key = `${user.holdingId}:${user.email}`;
+    const score = (String(raw.email || "").trim().toLowerCase() === PRIMARY_OWNER_EMAIL ? 100 : 0)
+      + (user.active !== false ? 10 : 0) + index / 1000;
+    const current = byKey.get(key);
+    if (!current || score > current.score) byKey.set(key, { user, score });
+  });
+  return [...byKey.values()].map(({ user }) => user);
 }
 export const canManageAccounts = (u) => Boolean(u) && u.active !== false && ["admin","co-admin"].includes(normalizeCorporateUser(u).accessLevel);
 export const canExport = (u) => Boolean(u) && u.active !== false && ["admin","co-admin","exporter"].includes(normalizeCorporateUser(u).accessLevel);
@@ -63,21 +89,21 @@ export function parseCorporateUsers(raw) {
   try {
     const list = JSON.parse(raw);
     if (!Array.isArray(list)) return [];
-    return list.filter((u) => u?.id && u?.name && u?.email && u?.passwordHash && CORPORATE_ROLES[u.role])
+    return dedupeCorporateUsers(list.filter((u) => u?.id && u?.name && u?.email && u?.passwordHash && CORPORATE_ROLES[u.role])
       .map((u) => normalizeCorporateUser({
         id: String(u.id), name: String(u.name), email: String(u.email).toLowerCase(),
         role: u.role, roleLabel: CORPORATE_ROLES[u.role],
         holdingId: u.holdingId, holdingName: u.holdingName, accessLevel: u.accessLevel, active: u.active,
         brands: u.brands, channels: u.channels,
         passwordHash: String(u.passwordHash),
-      }));
+      })));
   } catch { return []; }
 }
 
 export const publicUser = (u) => { const n = normalizeCorporateUser(u); return { id: n.id, name: n.name, email: n.email, role: n.role, roleLabel: n.roleLabel || CORPORATE_ROLES[n.role], holdingId: n.holdingId, holdingName: n.holdingName, accessLevel: n.accessLevel, active: n.active, brands: n.brands, channels: n.channels }; };
 
 export function authenticateCorporateUser(users, email, password) {
-  const user = users.find((u) => safeEqual(u.email, String(email || "").toLowerCase().trim()));
+  const user = dedupeCorporateUsers(users).find((u) => safeEqual(u.email, canonicalAccountEmail(email)));
   // Verifica mesmo sem usuário para não vazar quem existe pelo tempo de resposta.
   const ok = verifyPassword(password || "", user?.passwordHash || DUMMY_HASH);
   return user && ok && user.active !== false ? normalizeCorporateUser(user) : null;
@@ -99,7 +125,7 @@ export function verifySessionToken(token, secret, users, now = Date.now()) {
   try {
     const data = JSON.parse(Buffer.from(payload, "base64url").toString("utf8"));
     if (data.exp <= now) return null;
-    return users.find((u) => u.id === data.sub) || null;
+    return dedupeCorporateUsers(users).find((u) => u.id === data.sub) || null;
   } catch { return null; }
 }
 export function sessionCookie(token, maxAgeSeconds = 8 * 60 * 60) {
@@ -137,7 +163,7 @@ export function validateAccountInput(input, { actor = null, existing = [], known
   if (!brands.length || brands.some((b) => b !== "*" && knownBrands.length && !knownBrands.includes(b))) return "brands_invalid";
   if (!channels.length || channels.some((c) => !KNOWN_CHANNELS.includes(c))) return "channels_invalid";
   const holdingId = actor ? normalizeCorporateUser(actor).holdingId : slugify(input.holdingName);
-  if (existing.some((u) => normalizeCorporateUser(u).holdingId === holdingId && u.email.toLowerCase() === email)) return "email_already_exists";
+  if (existing.some((u) => normalizeCorporateUser(u).holdingId === holdingId && canonicalAccountEmail(u.email) === canonicalAccountEmail(email))) return "email_already_exists";
   return null;
 }
 export function buildCorporateAccount(input, { actor = null, holdingName = null } = {}) {
@@ -146,7 +172,7 @@ export function buildCorporateAccount(input, { actor = null, holdingName = null 
   return normalizeCorporateUser({
     id: `conta-${randomBytes(9).toString("base64url")}`,
     name: String(input.name).trim(),
-    email: String(input.email).trim().toLowerCase(),
+    email: canonicalAccountEmail(input.email),
     role: input.role, roleLabel: CORPORATE_ROLES[input.role],
     holdingId: holding?.holdingId || slugify(name) || "holding",
     holdingName: holding?.holdingName || name,

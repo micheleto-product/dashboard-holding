@@ -9,7 +9,7 @@ import { loadConfig } from "../src/config.mjs";
 import { buildAuthorizeUrl, normalizeOrganizationMetrics } from "../src/linkedin.mjs";
 import { RateLimiter, redact, safeEqual } from "../src/security.mjs";
 import { Store } from "../src/store.mjs";
-import { normalizeCorporateUser, canViewChannel } from "../src/users.mjs";
+import { PRIMARY_OWNER_EMAIL, authenticateCorporateUser, dedupeCorporateUsers, hashPassword, normalizeCorporateUser, canViewChannel } from "../src/users.mjs";
 
 const encryptionKey = randomBytes(32).toString("base64");
 
@@ -331,4 +331,18 @@ test("escopo fail-closed: gestor sem canais não vê nada, dono mantém visão t
   assert.equal(canViewChannel(gestor, "linkedin"), false);
   const dono = normalizeCorporateUser({ id: "d", role: "owner" });
   assert.deepEqual(dono.channels, ["*"]);
+});
+
+test("conta única do Dono: alias antigo vira principal sem duplicar", () => {
+  const hash = hashPassword("senha-teste-forte-123");
+  const accounts = dedupeCorporateUsers([
+    { id: "antiga", name: "Guilherme Micheleto", email: "micheleto.mkt@outlook.com", role: "owner", passwordHash: hashPassword("outra-senha-forte-123") },
+    { id: "principal", name: "Guilherme Micheleto", email: PRIMARY_OWNER_EMAIL, role: "owner", passwordHash: hash },
+    { id: "seed", name: "Guilherme Micheleto", email: "guilherme@micheleto.company", role: "owner", passwordHash: hashPassword("seed-senha-forte-123") },
+  ]);
+  assert.equal(accounts.length, 1);
+  assert.equal(accounts[0].email, PRIMARY_OWNER_EMAIL);
+  assert.equal(accounts[0].role, "owner");
+  assert.equal(accounts[0].accessLevel, "admin");
+  assert.ok(authenticateCorporateUser(accounts, PRIMARY_OWNER_EMAIL, "senha-teste-forte-123"));
 });

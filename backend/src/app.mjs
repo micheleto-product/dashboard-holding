@@ -17,7 +17,7 @@ import {
   verifySignedState,
 } from "./security.mjs";
 import { LINKEDIN_BRAND, syncLinkedIn } from "./sync.mjs";
-import { authenticateCorporateUser, buildCorporateAccount, canManageAccounts, clearSessionCookie, cookieValue, createSessionToken, normalizeCorporateUser, publicUser, sessionCookie, validateAccountInput, verifySessionToken } from "./users.mjs";
+import { authenticateCorporateUser, buildCorporateAccount, canManageAccounts, clearSessionCookie, cookieValue, createSessionToken, dedupeCorporateUsers, isOwnerEmail, normalizeCorporateUser, publicUser, sessionCookie, validateAccountInput, verifySessionToken } from "./users.mjs";
 
 const MAX_BODY_BYTES = 16_384;
 const STATE_TTL_MS = 10 * 60_000;
@@ -100,16 +100,18 @@ export function createHandler({ config, store, fetchImpl = fetch }) {
 
   const allCorporateUsers = () => {
     const stored = store.loadAccounts ? store.loadAccounts() : [];
-    const byEmail = new Map();
-    for (const u of [...config.corporateUsers, ...stored]) byEmail.set(`${normalizeCorporateUser(u).holdingId}:${u.email.toLowerCase()}`, normalizeCorporateUser(u));
-    return [...byEmail.values()];
+    return dedupeCorporateUsers([...config.corporateUsers, ...stored]);
   };
   const sessionUser = (req) => verifySessionToken(cookieValue(req, "sinal_session"), config.sessionSecret, allCorporateUsers());
   const saveStoredAccount = (account) => {
     const stored = store.loadAccounts ? store.loadAccounts() : [];
-    const next = [...stored.filter((u) => u.id !== account.id), account];
+    const canonical = normalizeCorporateUser(account);
+    const next = dedupeCorporateUsers([
+      ...stored.filter((u) => u.id !== canonical.id && !(isOwnerEmail(canonical.email) && isOwnerEmail(u.email))),
+      canonical,
+    ]);
     if (store.saveAccounts) store.saveAccounts(next);
-    return account;
+    return canonical;
   };
 
   return async (req, res) => {

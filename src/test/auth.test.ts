@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { PRESENTATION_USERS, canViewBrand, canViewSection, normalizeUser, parseSession, resolveApiUrl } from "@/lib/bi/auth";
+import { PRESENTATION_USERS, PRIMARY_OWNER_EMAIL, canViewBrand, canViewSection, dedupeAccounts, normalizeUser, parseAccounts, parseSession, resolveApiUrl } from "@/lib/bi/auth";
 
 describe("login corporativo", () => {
   it("tem dono, VP, diretor de marketing e C-Levels individuais", () => {
@@ -152,5 +152,17 @@ describe("escopo fail-closed", () => {
   it("dono sem escopo explícito mantém visão total", () => {
     const dono = normalizeUser({ ...PRESENTATION_USERS[0]!, brands: [], channels: [] });
     expect(dono.channels).toEqual(["*"]);
+  });
+});
+
+describe("conta única do Dono", () => {
+  it("principal é micheleto.ux@outlook.com e alias antigo não duplica", () => {
+    const owner = PRESENTATION_USERS.find((u) => u.role === "owner")!;
+    expect(owner.email).toBe(PRIMARY_OWNER_EMAIL);
+    const alias = { ...owner, id: "conta-antiga", email: "micheleto.mkt@outlook.com" };
+    const accounts = dedupeAccounts([alias, owner, { ...owner, id: "outra", email: "guilherme@micheleto.company" }]);
+    expect(accounts).toHaveLength(1);
+    expect(accounts[0]).toMatchObject({ id: "guilherme-owner", name: "Guilherme Micheleto", email: PRIMARY_OWNER_EMAIL, role: "owner", accessLevel: "admin" });
+    expect(parseAccounts(JSON.stringify([alias, owner]))).toHaveLength(1);
   });
 });

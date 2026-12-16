@@ -13,6 +13,7 @@ import {
   ROLE_LABELS,
   buildAccount,
   canCreateAccessLevel,
+  dedupeAccounts,
   canManageAccounts,
   normalizeUser,
   parseAccounts,
@@ -74,11 +75,10 @@ export function AccountsManager() {
 
   const accounts = useMemo(() => {
     if (!user) return [];
-    if (apiAccounts) return apiAccounts;
+    if (apiAccounts) return dedupeAccounts(apiAccounts);
     const seed = PRESENTATION_USERS.filter((u) => u.holdingId === user.holdingId);
     const mine = localAccounts.filter((u) => u.holdingId === user.holdingId);
-    const byEmail = new Map([...seed, ...mine].map((u) => [u.email, u]));
-    return [...byEmail.values()];
+    return dedupeAccounts([...seed, ...mine]);
   }, [apiAccounts, localAccounts, user]);
 
   if (!user) return null;
@@ -145,7 +145,7 @@ export function AccountsManager() {
       return;
     }
     const account = buildAccount(input, user!);
-    const next = [...localAccounts.filter((u) => u.email !== account.email), account];
+    const next = dedupeAccounts([...localAccounts, account]);
     localStorage.setItem(ACCOUNTS_KEY, JSON.stringify(next));
     setLocalAccounts(next);
     setMessage(
@@ -180,11 +180,8 @@ export function AccountsManager() {
         );
       return;
     }
-    const exists = localAccounts.some((u) => u.id === account.id);
     const updated = { ...account, active: account.active === false };
-    const next = exists
-      ? localAccounts.map((u) => (u.id === account.id ? updated : u))
-      : [...localAccounts, updated];
+    const next = dedupeAccounts([...localAccounts, updated]);
     localStorage.setItem(ACCOUNTS_KEY, JSON.stringify(next));
     setLocalAccounts(next);
   }

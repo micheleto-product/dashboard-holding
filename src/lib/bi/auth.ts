@@ -27,6 +27,17 @@ export const ACCESS_LEVEL_DESCRIPTIONS: Record<AccessLevel, string> = {
   production: "Só vê números do canal/empresa liberados. Não exporta nem mexe em nada.",
 };
 export const DEFAULT_HOLDING = { id: "micheleto-company", name: "Micheleto Company" };
+/** Conta única do Guilherme/Dono. E-mails antigos são só alias de entrada. */
+export const PRIMARY_OWNER_EMAIL = "micheleto.ux@outlook.com";
+export const OWNER_EMAIL_ALIASES = [
+  PRIMARY_OWNER_EMAIL,
+  "micheleto.mkt@outlook.com",
+  "guilherme@micheleto.company",
+] as const;
+export const isOwnerEmail = (email: string) =>
+  OWNER_EMAIL_ALIASES.includes(email.trim().toLowerCase() as (typeof OWNER_EMAIL_ALIASES)[number]);
+export const canonicalAccountEmail = (email: string) =>
+  isOwnerEmail(email) ? PRIMARY_OWNER_EMAIL : email.trim().toLowerCase();
 
 export interface CorporateUser {
   id: string;
@@ -80,7 +91,7 @@ export const PRESENTATION_USERS: CorporateUser[] = [
   {
     id: "guilherme-owner",
     name: "Guilherme Micheleto",
-    email: "guilherme@micheleto.company",
+    email: PRIMARY_OWNER_EMAIL,
     role: "owner",
     roleLabel: ROLE_LABELS.owner,
     brands: ["*"],
@@ -275,28 +286,62 @@ export const PRESENTATION_USERS: CorporateUser[] = [
 ];
 
 export function normalizeUser(user: CorporateUser): CorporateUser {
-  const accessLevel: AccessLevel =
-    user.accessLevel ??
-    (user.role === "owner"
-      ? "admin"
-      : ["ceo", "vp-marketing", "marketing-director"].includes(user.role)
-        ? "co-admin"
-        : "viewer");
+  const owner = isOwnerEmail(user.email);
+  const role = owner ? "owner" : user.role;
+  const accessLevel: AccessLevel = owner
+    ? "admin"
+    : (user.accessLevel ??
+      (role === "owner"
+        ? "admin"
+        : ["ceo", "vp-marketing", "marketing-director"].includes(role)
+          ? "co-admin"
+          : "viewer"));
   return {
     ...user,
-    holdingId: user.holdingId || DEFAULT_HOLDING.id,
-    holdingName: user.holdingName || DEFAULT_HOLDING.name,
+    ...(owner
+      ? {
+          id: "guilherme-owner",
+          name: "Guilherme Micheleto",
+          email: PRIMARY_OWNER_EMAIL,
+          role,
+          roleLabel: ROLE_LABELS.owner,
+          holdingId: DEFAULT_HOLDING.id,
+          holdingName: DEFAULT_HOLDING.name,
+          brands: ["*"],
+          channels: ["*"],
+        }
+      : { email: user.email.trim().toLowerCase() }),
+    holdingId: owner ? DEFAULT_HOLDING.id : user.holdingId || DEFAULT_HOLDING.id,
+    holdingName: owner ? DEFAULT_HOLDING.name : user.holdingName || DEFAULT_HOLDING.name,
     accessLevel,
     active: user.active !== false,
     // Fail-closed: sem escopo explícito, só cargo de visão total enxerga tudo.
     // Gestor de canal sem canais liberados não vê nada, nunca tudo por padrão.
-    brands: user.brands?.length ? user.brands : FULL_ACCESS_ROLES.includes(user.role) ? ["*"] : [],
-    channels: user.channels?.length
-      ? user.channels
-      : FULL_ACCESS_ROLES.includes(user.role)
-        ? ["*"]
-        : [],
+    brands: owner ? ["*"] : user.brands?.length ? user.brands : FULL_ACCESS_ROLES.includes(role) ? ["*"] : [],
+    channels: owner
+      ? ["*"]
+      : user.channels?.length
+        ? user.channels
+        : FULL_ACCESS_ROLES.includes(role)
+          ? ["*"]
+          : [],
   };
+}
+/** Uma conta por pessoa/holding; alias antigo do Dono nunca vira segunda conta. */
+export function dedupeAccounts(users: CorporateUser[]): CorporateUser[] {
+  const byKey = new Map<string, { user: CorporateUser; score: number }>();
+  users.forEach((raw, index) => {
+    const user = normalizeUser(raw);
+    const key = `${user.holdingId}:${user.email}`;
+    const score =
+      (raw.email.trim().toLowerCase() === PRIMARY_OWNER_EMAIL ? 100 : 0) +
+      (raw.mode === "api" ? 20 : 0) +
+      (user.active !== false ? 10 : 0) +
+      index / 1000;
+    const current = byKey.get(key);
+    if (!current || score > current.score) byKey.set(key, { user, score });
+  });
+  return [...byKey.values()].map(({ user }) => user);
 }
 export function hasFullAccess(user: CorporateUser | null): boolean {
   return (
@@ -393,7 +438,7 @@ export function validateAccountInput(
     existing.some(
       (u) =>
         u.holdingId === actor.holdingId &&
-        u.email.toLowerCase() === input.email.trim().toLowerCase(),
+        canonicalAccountEmail(u.email) === canonicalAccountEmail(input.email),
     )
   )
     return "Já existe conta com este e-mail nesta holding.";
@@ -409,7 +454,7 @@ export function buildAccount(
   return normalizeUser({
     id,
     name: input.name.trim(),
-    email: input.email.trim().toLowerCase(),
+    email: canonicalAccountEmail(input.email),
     role: input.role,
     roleLabel: ROLE_LABELS[input.role],
     holdingId: actor.holdingId,
@@ -427,9 +472,11 @@ export function parseAccounts(raw: string | null): CorporateUser[] {
   try {
     const list = JSON.parse(raw);
     return Array.isArray(list)
-      ? list
-          .filter((u) => u?.id && u?.email && u?.role)
-          .map((u) => normalizeUser({ ...u, mode: "presentation" }))
+      ? dedupeAccounts(
+          list
+            .filter((u) => u?.id && u?.email && u?.role)
+            .map((u) => normalizeUser({ ...u, mode: "presentation" })),
+        )
       : [];
   } catch {
     return [];

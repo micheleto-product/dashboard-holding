@@ -15,6 +15,7 @@ import {
   PRESENTATION_USERS,
   SESSION_KEY,
   SESSION_TTL_MS,
+  dedupeAccounts,
   normalizeUser,
   parseAccounts,
   parseSession,
@@ -99,12 +100,10 @@ function LoginScreen({ onLogin }: { onLogin: (u: CorporateUser) => void }) {
   useEffect(() => {
     setLocalAccounts(parseAccounts(localStorage.getItem(ACCOUNTS_KEY)));
   }, []);
-  const presentationUsers = [
+  const presentationUsers = dedupeAccounts([
     ...PRESENTATION_USERS,
-    ...localAccounts.filter(
-      (u) => u.active !== false && !PRESENTATION_USERS.some((p) => p.email === u.email),
-    ),
-  ];
+    ...localAccounts.filter((u) => u.active !== false),
+  ]);
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -197,7 +196,7 @@ function LoginScreen({ onLogin }: { onLogin: (u: CorporateUser) => void }) {
       channels: ["*"],
       mode: "presentation",
     });
-    const next = [...localAccounts.filter((u) => u.email !== account.email), account];
+    const next = dedupeAccounts([...localAccounts, account]);
     localStorage.setItem(ACCOUNTS_KEY, JSON.stringify(next));
     onLogin(account);
   }
