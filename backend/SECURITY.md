@@ -1,0 +1,53 @@
+# Cibersegurança do back-end do Sinal
+
+Objetivo: nenhum hacker entrando, nenhum segredo vazando, nenhum dado
+inventado. Segurança desde a primeira linha, não remendo depois.
+
+## O que já está implementado
+
+- **Autenticação fail-closed**: sem `ADMIN_API_KEY` no ambiente, a API não
+  autentica ninguém. Chaves comparadas em tempo constante.
+- **Autorização por empresa**: viewer só lê as empresas da própria chave;
+  admin lê tudo e é o único que inicia OAuth, sincroniza e desconecta.
+- **Segredos só em variáveis de ambiente**: Client Secret, chaves e chave
+  de criptografia nunca vão para o repositório, para o front ou para o
+  chat. `.env` e `data/` estão no `.gitignore`.
+- **OAuth seguro**: fluxo oficial authorization code, `state` aleatório de
+  32 bytes, uso único, expira em 10 minutos, início só por admin, troca de
+  código só no servidor. Senha do LinkedIn nunca passa pelo Sinal.
+- **Tokens criptografados em repouso**: AES-256-GCM com
+  `TOKEN_ENCRYPTION_KEY`; arquivo com permissão 0600; token nunca é
+  devolvido por endpoint nenhum.
+- **Validação de entrada**: empresa precisa estar na lista conhecida,
+  limite de histórico limitado, corpo máximo de 16 KB, rotas fixas (sem
+  caminho montado com entrada do usuário).
+- **Rate limit**: 60 req/min por IP+rota; 10 req/min nas rotas de auth.
+- **Headers de segurança**: CSP fechada, `X-Frame-Options: DENY`,
+  `nosniff`, HSTS, `Referrer-Policy: no-referrer`, `Cache-Control: no-store`.
+- **CORS restrito**: só a origem exata do front (`FRONTEND_ORIGIN`).
+- **Logs sem segredo**: redação automática de tokens, códigos, chaves e
+  Authorization antes de qualquer log; erros genéricos para o cliente.
+- **Sem automação de engajamento**: o back-end só lê métricas permitidas;
+  nada de curtir, comentar, convidar ou mandar mensagem pelo LinkedIn.
+- **Testes de segurança básicos**: autenticação obrigatória, autorização
+  por empresa, state inválido e replay recusados, token fora do arquivo
+  em texto puro, redação de logs e rate limit (`npm test`).
+
+## Checklist de produção (antes de expor na internet)
+
+- [ ] Servidor com HTTPS válido; redirect URI do LinkedIn em HTTPS.
+- [ ] Variáveis de ambiente no cofre do provedor, nunca em arquivo no repo.
+- [ ] `ADMIN_API_KEY` e chaves viewer longas e aleatórias (32+ caracteres).
+- [ ] `TOKEN_ENCRYPTION_KEY` guardada separada do disco de dados; backup
+      dela em cofre, porque sem ela os tokens não abrem.
+- [ ] `TRUST_PROXY=true` somente atrás de proxy confiável.
+- [ ] Disco de dados privado, backup criptografado e acesso mínimo.
+- [ ] Atualizações do Node e do sistema em dia; revisar dependências
+      (hoje: nenhuma dependência externa no back-end).
+- [ ] Monitorar logs de `oauth linkedin callback inválido` e `rate_limited`.
+- [ ] Rotacionar chaves se alguém sair do projeto ou houver suspeita.
+- [ ] Ao crescer: trocar arquivo JSON por Postgres, chaves por usuário com
+      hash no banco, e sessão com expiração curta para o front.
+- [ ] Solicitar Community Management API ao LinkedIn para analytics da
+      página; revisar escopos pedidos (mínimo necessário).
+- [ ] Política de privacidade pública antes da solicitação ao LinkedIn.

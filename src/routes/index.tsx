@@ -124,16 +124,50 @@ function HoldingSummary() {
 
       <KpiGrid kpis={kpis} />
 
-      <Panel title="Decisão C-Level · previsão e melhor ação" subtitle={dataset.mode === "sample" ? "Demonstração identificada · não usar para verba real" : "Dados importados nesta sessão"}>
+      <Panel
+        title="Decisão C-Level · previsão e melhor ação"
+        subtitle={
+          dataset.mode === "sample"
+            ? "Demonstração identificada · não usar para verba real"
+            : "Dados importados nesta sessão"
+        }
+      >
         {forecast ? (
           <div className="grid gap-3 md:grid-cols-3">
-            <article className="rounded-lg border bg-card p-4"><p className="text-[11px] uppercase text-muted-foreground">Próximos 30 dias · cenário base</p><p className="num mt-2 text-2xl font-semibold">{formatValue(forecast.scenario.base, "currency")}</p><p className="mt-2 text-sm text-muted-foreground">{forecast.story}</p></article>
-            <article className="rounded-lg border bg-card p-4"><p className="text-[11px] uppercase text-muted-foreground">Probabilidade de subir</p><p className="num mt-2 text-2xl font-semibold">{forecast.probabilityUp}%</p><p className="mt-2 text-sm text-muted-foreground">Confiança {forecast.confidence}% · pessimista {formatValue(forecast.scenario.pessimistic, "currency")} · otimista {formatValue(forecast.scenario.optimistic, "currency")}</p></article>
-            <article className="rounded-lg border bg-card p-4"><p className="text-[11px] uppercase text-muted-foreground">Melhor ação agora</p><p className="mt-2 text-sm">{forecast.recommendation}</p>{actions[0] && <p className="mt-2 text-sm text-muted-foreground">Prioridade observada: {actions[0].label}</p>}</article>
+            <article className="rounded-lg border bg-card p-4">
+              <p className="text-[11px] uppercase text-muted-foreground">
+                Próximos 30 dias · cenário base
+              </p>
+              <p className="num mt-2 text-2xl font-semibold">
+                {formatValue(forecast.scenario.base, "currency")}
+              </p>
+              <p className="mt-2 text-sm text-muted-foreground">{forecast.story}</p>
+            </article>
+            <article className="rounded-lg border bg-card p-4">
+              <p className="text-[11px] uppercase text-muted-foreground">Probabilidade de subir</p>
+              <p className="num mt-2 text-2xl font-semibold">{forecast.probabilityUp}%</p>
+              <p className="mt-2 text-sm text-muted-foreground">
+                Confiança {forecast.confidence}% · pessimista{" "}
+                {formatValue(forecast.scenario.pessimistic, "currency")} · otimista{" "}
+                {formatValue(forecast.scenario.optimistic, "currency")}
+              </p>
+            </article>
+            <article className="rounded-lg border bg-card p-4">
+              <p className="text-[11px] uppercase text-muted-foreground">Melhor ação agora</p>
+              <p className="mt-2 text-sm">{forecast.recommendation}</p>
+              {actions[0] && (
+                <p className="mt-2 text-sm text-muted-foreground">
+                  Prioridade observada: {actions[0].label}
+                </p>
+              )}
+            </article>
           </div>
-        ) : <p className="text-sm text-muted-foreground">Previsão sem dado suficiente: importe pelo menos 7 dias reais. Ausência não vira zero.</p>}
+        ) : (
+          <p className="text-sm text-muted-foreground">
+            Previsão sem dado suficiente: importe pelo menos 7 dias reais. Ausência não vira zero.
+          </p>
+        )}
       </Panel>
-
 
       <Panel
         title="Comparativo por Empresa"

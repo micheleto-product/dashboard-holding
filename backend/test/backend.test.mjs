@@ -1,0 +1,184 @@
+import assert from "node:assert/strict";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { randomBytes } from "node:crypto";
+import test from "node:test";
+import { createApp } from "../src/app.mjs";
+import { loadConfig } from "../src/config.mjs";
+import { buildAuthorizeUrl, normalizeOrganizationMetrics } from "../src/linkedin.mjs";
+import { RateLimiter, redact, safeEqual } from "../src/security.mjs";
+import { Store } from "../src/store.mjs";
+
+const encryptionKey = randomBytes(32).toString("base64");
+
+function makeConfig(overrides = {}) {
+  return loadConfig({
+    ADMIN_API_KEY: "admin-test-key",
+    VIEWER_API_KEYS: "viewer-key:micheleto-growth",
+    TOKEN_ENCRYPTION_KEY: encryptionKey,
+    LINKEDIN_CLIENT_ID: "client-id",
+    LINKEDIN_CLIENT_SECRET: "client-secret",
+    LINKEDIN_REDIRECT_URI: "https://api.example.com/auth/linkedin/callback",
+    DATA_DIR: mkdtempSync(join(tmpdir(), "sinal-backend-")),
+    ...overrides,
+  });
+}
+
+async function withServer(config, fetchImpl, run) {
+  const store = new Store(config.dataDir, config.tokenEncryptionKey);
+  const server = createApp({ config, store, fetchImpl });
+  await new Promise((resolve) => server.listen(0, resolve));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  try {
+    await run(base, store);
+  } finally {
+    server.close();
+  }
+}
+
+test("safeEqual e redact protegem segredos", () => {
+  assert.equal(safeEqual("abc", "abc"), true);
+  assert.equal(safeEqual("abc", "abd"), false);
+  assert.equal(safeEqual("", ""), false);
+  const logged = redact("access_token=segredo123 Bearer abc.def client_secret: xyz");
+  assert.ok(!logged.includes("segredo123"));
+  assert.ok(!logged.includes("abc.def"));
+  assert.ok(!logged.includes("xyz"));
+});
+
+test("rate limiter bloqueia excesso", () => {
+  const limiter = new RateLimiter({ limit: 2, windowMs: 60_000 });
+  assert.equal(limiter.check("ip", 0).ok, true);
+  assert.equal(limiter.check("ip", 1).ok, true);
+  assert.equal(limiter.check("ip", 2).ok, false);
+  assert.equal(limiter.check("ip", 61_000).ok, true);
+});
+
+test("tokens são criptografados em repouso", async () => {
+  const config = makeConfig();
+  const store = new Store(config.dataDir, config.tokenEncryptionKey);
+  store.saveConnection({ accessToken: "token-secreto", memberName: "Guilherme" });
+  const loaded = store.loadConnection();
+  assert.equal(loaded.accessToken, "token-secreto");
+  const { readFileSync } = await import("node:fs");
+  const rawFile = readFileSync(join(config.dataDir, "connection.json"), "utf8");
+  assert.ok(!rawFile.includes("token-secreto"));
+  assert.ok(rawFile.includes("Guilherme"));
+});
+
+test("authorize URL usa OAuth oficial com state e escopos", () => {
+  const url = new URL(buildAuthorizeUrl(makeConfig(), "estado-aleatorio"));
+  assert.equal(url.origin + url.pathname, "https://www.linkedin.com/oauth/v2/authorization");
+  assert.equal(url.searchParams.get("response_type"), "code");
+  assert.equal(url.searchParams.get("state"), "estado-aleatorio");
+  assert.equal(url.searchParams.get("scope"), "openid profile email");
+});
+
+test("normalização mantém ausência como null, nunca zero inventado", () => {
+  const metrics = normalizeOrganizationMetrics({});
+  assert.equal(metrics.impressions, null);
+  assert.equal(metrics.followers, null);
+  const filled = normalizeOrganizationMetrics({
+    shareStatistics: { elements: [{ totalShareStatistics: { impressionCount: 188, likeCount: 0 } }] },
+  });
+  assert.equal(filled.impressions, 188);
+  assert.equal(filled.likes, 0);
+});
+
+test("API exige autenticação e autorização por empresa", async () => {
+  await withServer(makeConfig(), fetch, async (base) => {
+    const anon = await fetch(`${base}/api/metrics/linkedin`);
+    assert.equal(anon.status, 401);
+
+    const viewerOk = await fetch(`${base}/api/metrics/linkedin?brand=micheleto-growth`, {
+      headers: { "x-api-key": "viewer-key" },
+    });
+    assert.equal(viewerOk.status, 200);
+    assert.equal(viewerOk.headers.get("x-frame-options"), "DENY");
+
+    const viewerForbidden = await fetch(`${base}/api/metrics/linkedin?brand=sinal`, {
+      headers: { "x-api-key": "viewer-key" },
+    });
+    assert.equal(viewerForbidden.status, 403);
+
+    const viewerAdminRoute = await fetch(`${base}/auth/linkedin/start`, {
+      method: "POST",
+      headers: { "x-api-key": "viewer-key" },
+    });
+    assert.equal(viewerAdminRoute.status, 403);
+
+    const unknownBrand = await fetch(`${base}/api/metrics/linkedin?brand=../etc`, {
+      headers: { "x-api-key": "admin-test-key" },
+    });
+    assert.equal(unknownBrand.status, 400);
+  });
+});
+
+test("fluxo OAuth completo com LinkedIn simulado grava snapshot real da API", async () => {
+  const fetchImpl = async (url) => {
+    const json = (body) =>
+      new Response(JSON.stringify(body), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+    if (String(url).includes("/oauth/v2/accessToken")) {
+      return json({ access_token: "tok", expires_in: 3600, scope: "openid profile email" });
+    }
+    if (String(url).includes("/v2/userinfo")) {
+      return json({ sub: "123", name: "Guilherme Micheleto", email: "g@example.com" });
+    }
+    if (String(url).includes("organizationAcls")) {
+      return json({ elements: [{ organization: "urn:li:organization:106947991" }] });
+    }
+    if (String(url).includes("organizationalEntityShareStatistics")) {
+      return json({
+        elements: [{ totalShareStatistics: { impressionCount: 188, likeCount: 3, commentCount: 1 } }],
+      });
+    }
+    return json({ elements: [] });
+  };
+
+  await withServer(makeConfig(), fetchImpl, async (base, store) => {
+    const start = await fetch(`${base}/auth/linkedin/start`, {
+      method: "POST",
+      headers: { "x-api-key": "admin-test-key" },
+    });
+    assert.equal(start.status, 200);
+    const { authorizeUrl } = await start.json();
+    const state = new URL(authorizeUrl).searchParams.get("state");
+
+    const badCallback = await fetch(`${base}/auth/linkedin/callback?code=x&state=errado`, {
+      redirect: "manual",
+    });
+    assert.equal(badCallback.status, 400);
+
+    const callback = await fetch(
+      `${base}/auth/linkedin/callback?code=abc&state=${encodeURIComponent(state)}`,
+      { redirect: "manual" },
+    );
+    assert.equal(callback.status, 302);
+    assert.equal(store.loadConnection().accessToken, "tok");
+
+    // state é de uso único
+    const replay = await fetch(
+      `${base}/auth/linkedin/callback?code=abc&state=${encodeURIComponent(state)}`,
+      { redirect: "manual" },
+    );
+    assert.equal(replay.status, 400);
+
+    const sync = await fetch(`${base}/api/sync/linkedin`, {
+      method: "POST",
+      headers: { "x-api-key": "admin-test-key" },
+    });
+    assert.equal(sync.status, 200);
+
+    const metrics = await fetch(`${base}/api/metrics/linkedin?brand=micheleto-growth`, {
+      headers: { "x-api-key": "viewer-key" },
+    });
+    const body = await metrics.json();
+    assert.equal(body.snapshot.source, "linkedin_api_official");
+    assert.equal(body.snapshot.metrics.impressions, 188);
+    assert.equal(body.snapshot.metrics.likes, 3);
+  });
+});

@@ -270,7 +270,16 @@ function AssistantPage() {
                     {m.text}
                   </p>
                 ) : (
-                  m.reply && <ReplyView reply={m.reply} onFeedback={(accepted) => { const next = learnFromFeedback(learning, accepted); setLearning(next); saveLearning(next); }} />
+                  m.reply && (
+                    <ReplyView
+                      reply={m.reply}
+                      onFeedback={(accepted) => {
+                        const next = learnFromFeedback(learning, accepted);
+                        setLearning(next);
+                        saveLearning(next);
+                      }}
+                    />
+                  )
                 )}
               </div>
             ))}
@@ -304,6 +313,7 @@ function AssistantPage() {
       >
         <div className="surface flex items-end gap-2 p-2 focus-within:ring-1 focus-within:ring-ring">
           <Textarea
+            aria-label="Pergunta para o Assistente IA Executivo"
             value={input}
             onChange={(e) => setInput(e.target.value)}
             onKeyDown={(e) => {
@@ -380,15 +390,22 @@ function AssistantPage() {
           </p>
         )}
         <p className="mt-2 text-center text-[11px] text-muted-foreground">
-          Escreva ou aperte e segure o microfone para falar; solte para enviar. Aprende com seu feedback neste aparelho, sem enviar dado para fora. Respostas calculadas
-          a partir dos dados exibidos no painel, com demonstração e importação identificadas.
+          Escreva ou aperte e segure o microfone para falar; solte para enviar. Aprende com seu
+          feedback neste aparelho, sem enviar dado para fora. Respostas calculadas a partir dos
+          dados exibidos no painel, com demonstração e importação identificadas.
         </p>
       </form>
     </div>
   );
 }
 
-function ReplyView({ reply, onFeedback }: { reply: AssistantReply; onFeedback?: (accepted: boolean) => void }) {
+function ReplyView({
+  reply,
+  onFeedback,
+}: {
+  reply: AssistantReply;
+  onFeedback?: (accepted: boolean) => void;
+}) {
   return (
     <div className="min-w-0 flex-1 space-y-3 text-sm leading-relaxed break-words">
       <p>{reply.text}</p>
@@ -401,7 +418,24 @@ function ReplyView({ reply, onFeedback }: { reply: AssistantReply; onFeedback?: 
           ))}
         </ul>
       )}
-      {onFeedback && <div className="flex flex-wrap gap-2"><button type="button" onClick={() => onFeedback(true)} className="rounded-full border px-3 py-1 text-xs">Recomendação útil</button><button type="button" onClick={() => onFeedback(false)} className="rounded-full border px-3 py-1 text-xs">Não fez sentido</button></div>}
+      {onFeedback && (
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={() => onFeedback(true)}
+            className="rounded-full border px-3 py-1 text-xs"
+          >
+            Recomendação útil
+          </button>
+          <button
+            type="button"
+            onClick={() => onFeedback(false)}
+            className="rounded-full border px-3 py-1 text-xs"
+          >
+            Não fez sentido
+          </button>
+        </div>
+      )}
       {reply.recommendation && (
         <p className="flex gap-2 rounded-lg bg-accent px-3.5 py-2.5 text-[13px] text-accent-foreground">
           <Lightbulb className="mt-0.5 size-4 shrink-0" />

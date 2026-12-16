@@ -204,13 +204,21 @@ function investmentReply(dataset: GrowthDataset, sourceLabel: string): Assistant
   };
 }
 
-
 function forecastReply(dataset: GrowthDataset, sourceLabel: string, q: string): AssistantReply {
-  const metricId = q.includes("lead") ? "leads" : q.includes("invest") || q.includes("verba") ? "investimento" : "receita";
+  const metricId = q.includes("lead")
+    ? "leads"
+    : q.includes("invest") || q.includes("verba")
+      ? "investimento"
+      : "receita";
   const format = metricId === "leads" ? "number" : "currency";
   const forecast = datasetForecast(dataset, metricId);
   const actions = bestActions(dataset).slice(0, 3);
-  if (!forecast) return { text: `Previsão sem dado suficiente em ${sourceLabel}: preciso de pelo menos 7 dias com registro de ${metricId}; ausência não vira zero e o Sinal não inventa futuro.`, recommendation: "Importe série diária real ou conecte a fonte oficial para liberar previsão, probabilidade e cenários." };
+  if (!forecast)
+    return {
+      text: `Previsão sem dado suficiente em ${sourceLabel}: preciso de pelo menos 7 dias com registro de ${metricId}; ausência não vira zero e o Sinal não inventa futuro.`,
+      recommendation:
+        "Importe série diária real ou conecte a fonte oficial para liberar previsão, probabilidade e cenários.",
+    };
   return {
     text: `Data storytelling para C-Level em ${sourceLabel}: ${forecast.story} Cenário base dos próximos 30 dias: ${formatValue(forecast.scenario.base, format)}.`,
     bullets: [
@@ -218,9 +226,15 @@ function forecastReply(dataset: GrowthDataset, sourceLabel: string, q: string): 
       `Cenário pessimista: ${formatValue(forecast.scenario.pessimistic, format)}`,
       `Cenário base: ${formatValue(forecast.scenario.base, format)}`,
       `Cenário otimista: ${formatValue(forecast.scenario.optimistic, format)}`,
-      ...actions.map((a,i)=>`${i+1}ª melhor ação observada: ${a.label}${a.roas!==null?` · ROAS ${formatValue(a.roas,"multiplier")}`:""}${a.cpl!==null?` · CPL ${formatValue(a.cpl,"currency")}`:""}`),
+      ...actions.map(
+        (a, i) =>
+          `${i + 1}ª melhor ação observada: ${a.label}${a.roas !== null ? ` · ROAS ${formatValue(a.roas, "multiplier")}` : ""}${a.cpl !== null ? ` · CPL ${formatValue(a.cpl, "currency")}` : ""}`,
+      ),
     ],
-    recommendation: dataset.mode === "sample" ? `${forecast.recommendation} Leitura de demonstração: não use para decidir verba real.` : forecast.recommendation,
+    recommendation:
+      dataset.mode === "sample"
+        ? `${forecast.recommendation} Leitura de demonstração: não use para decidir verba real.`
+        : forecast.recommendation,
   };
 }
 
@@ -234,7 +248,19 @@ export function answer(
   const p = periodLabel(period).toLowerCase();
   const sourceLabel =
     dataset?.mode === "import" ? "dados importados nesta sessão" : "dados de demonstração";
-  if (dataset && (q.includes("previs") || q.includes("futuro") || q.includes("probabilidade") || q.includes("cenario") || q.includes("melhor acao") || q.includes("o que fazer") || q.includes("storytelling") || q.includes("machine learning") || q.includes("aprend"))) return forecastReply(dataset, sourceLabel, q);
+  if (
+    dataset &&
+    (q.includes("previs") ||
+      q.includes("futuro") ||
+      q.includes("probabilidade") ||
+      q.includes("cenario") ||
+      q.includes("melhor acao") ||
+      q.includes("o que fazer") ||
+      q.includes("storytelling") ||
+      q.includes("machine learning") ||
+      q.includes("aprend"))
+  )
+    return forecastReply(dataset, sourceLabel, q);
   if (
     dataset &&
     (q.includes("cobertura") ||

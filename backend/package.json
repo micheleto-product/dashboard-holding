@@ -1,0 +1,13 @@
+{
+  "engines": {
+    "node": ">=20"
+  },
+  "name": "sinal-backend",
+  "private": true,
+  "scripts": {
+    "start": "node src/server.mjs",
+    "sync:once": "node src/sync-once.mjs",
+    "test": "node --test test/*.test.mjs"
+  },
+  "type": "module"
+}
