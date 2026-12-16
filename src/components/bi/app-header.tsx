@@ -4,7 +4,7 @@ import { Fragment } from "react";
 import { Button } from "@/components/ui/button";
 import { SidebarTrigger } from "@/components/ui/sidebar";
 import { Separator } from "@/components/ui/separator";
-import { getBrand } from "@/lib/bi/brands";
+import { getBrand, HOLDING_NAME } from "@/lib/bi/brands";
 import { getSection } from "@/lib/bi/sections.meta";
 import { PeriodFilter } from "./period-filter";
 import { IntegrationsSheet } from "./integrations-sheet";
@@ -12,13 +12,13 @@ import { useAppState } from "./app-state";
 
 function useCrumbs(): { label: string; to?: "/" }[] {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
-  if (pathname === "/") return [{ label: "Holding" }, { label: "Resumo Executivo" }];
-  if (pathname === "/assistente") return [{ label: "Holding", to: "/" }, { label: "Assistente IA Executivo" }];
+  if (pathname === "/") return [{ label: HOLDING_NAME }, { label: "Resumo Executivo" }];
+  if (pathname === "/assistente") return [{ label: HOLDING_NAME, to: "/" }, { label: "Assistente IA Executivo" }];
   const m = pathname.match(/^\/marca\/([^/]+)\/([^/]+)/);
   if (m) {
-    return [{ label: "Holding", to: "/" }, { label: getBrand(m[1]!)?.name ?? "Marca" }, { label: getSection(m[2]!)?.title ?? "" }];
+    return [{ label: HOLDING_NAME, to: "/" }, { label: getBrand(m[1]!)?.name ?? "Marca" }, { label: getSection(m[2]!)?.title ?? "" }];
   }
-  return [{ label: "Holding", to: "/" }];
+  return [{ label: HOLDING_NAME, to: "/" }];
 }
 
 export function AppHeader() {

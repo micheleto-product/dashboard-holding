@@ -1,21 +1,29 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
-import { ArrowUp, Lightbulb, Sparkles } from "lucide-react";
+import { ArrowUp, Lightbulb, Mic, Sparkles, Square } from "lucide-react";
 import { useAppState } from "@/components/bi/app-state";
 import { useGrowth } from "@/components/bi/growth-state";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { answer, type AssistantReply } from "@/lib/bi/assistant";
 import { periodLabel } from "@/lib/bi/period";
+import { HOLDING_NAME } from "@/lib/bi/brands";
+import {
+  getSpeechRecognitionCtor,
+  speechErrorMessage,
+  SPEECH_UNSUPPORTED_MESSAGE,
+  transcriptFromEvent,
+  type SpeechRecognitionLike,
+} from "@/lib/bi/speech";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/assistente")({
   head: () => ({
     meta: [
-      { title: "Assistente IA Executivo · Holding Growth Intelligence" },
-      { name: "description", content: "Converse com os dados da holding: receita, ROAS, CAC, metas e leads de cada empresa." },
+      { title: "Assistente IA Executivo · Micheleto Company" },
+      { name: "description", content: "Converse com os dados da Micheleto Company: receita, ROAS, CAC, metas e leads de cada empresa." },
       { property: "og:title", content: "Assistente IA Executivo" },
-      { property: "og:description", content: "Chat analítico para sócios e C-levels da holding." },
+      { property: "og:description", content: "Chat analítico para sócios e C-levels da Micheleto Company." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
     ],
@@ -42,7 +50,16 @@ function AssistantPage() {
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState("");
   const [thinking, setThinking] = useState(false);
+  const [listening, setListening] = useState(false);
+  const [voiceError, setVoiceError] = useState<string | null>(null);
+  const [voiceSupported, setVoiceSupported] = useState<boolean | null>(null);
+  const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
   const endRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    setVoiceSupported(getSpeechRecognitionCtor() !== null);
+    return () => recognitionRef.current?.abort();
+  }, []);
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
@@ -60,6 +77,46 @@ function AssistantPage() {
     }, 650);
   };
 
+  const toggleVoice = () => {
+    if (listening) {
+      recognitionRef.current?.stop();
+      return;
+    }
+    const Ctor = getSpeechRecognitionCtor();
+    if (!Ctor) {
+      setVoiceSupported(false);
+      setVoiceError(SPEECH_UNSUPPORTED_MESSAGE);
+      return;
+    }
+    const recognition = new Ctor();
+    recognition.lang = "pt-BR";
+    recognition.interimResults = true;
+    recognition.continuous = false;
+    recognition.onresult = (event) => {
+      const { finalText, interimText } = transcriptFromEvent(event);
+      if (interimText) setInput(interimText);
+      if (finalText) {
+        setInput(finalText);
+        setVoiceError(null);
+        send(finalText);
+      }
+    };
+    recognition.onerror = (event) => {
+      setListening(false);
+      setVoiceError(speechErrorMessage(event.error));
+    };
+    recognition.onend = () => setListening(false);
+    recognitionRef.current = recognition;
+    setVoiceError(null);
+    try {
+      recognition.start();
+      setListening(true);
+    } catch {
+      setListening(false);
+      setVoiceError(speechErrorMessage("aborted"));
+    }
+  };
+
   const empty = messages.length === 0;
 
   return (
@@ -72,7 +129,7 @@ function AssistantPage() {
             </span>
             <h1 className="text-2xl font-semibold tracking-tight">Assistente IA Executivo</h1>
             <p className="mt-2 max-w-md text-sm text-muted-foreground">
-              Pergunte sobre receita, investimento, ROAS, CAC, metas e leads de todas as empresas da holding — {periodLabel(period).toLowerCase()}.
+              Pergunte sobre receita, investimento, ROAS, CAC, metas e leads de todas as empresas da {HOLDING_NAME} — {periodLabel(period).toLowerCase()}.
             </p>
             <div className="mt-8 flex max-w-xl flex-wrap justify-center gap-2">
               {SUGGESTIONS.map((s) => (
@@ -133,14 +190,31 @@ function AssistantPage() {
               }
             }}
             rows={1}
-            placeholder="Pergunte algo sobre os resultados da holding…"
+            placeholder="Pergunte algo sobre os resultados da Micheleto Company…"
             className="max-h-40 min-h-9 resize-none border-0 bg-transparent shadow-none focus-visible:ring-0"
           />
+          <Button
+            type="button"
+            size="icon"
+            variant={listening ? "destructive" : "outline"}
+            onClick={toggleVoice}
+            disabled={thinking}
+            aria-label={listening ? "Parar de ouvir" : "Falar com o assistente"}
+            aria-pressed={listening}
+            title={listening ? "Parar de ouvir" : "Falar com o assistente"}
+          >
+            {listening ? <Square /> : <Mic />}
+          </Button>
           <Button type="submit" size="icon" disabled={!input.trim() || thinking} aria-label="Enviar">
             <ArrowUp />
           </Button>
         </div>
-        <p className="mt-2 text-center text-[11px] text-muted-foreground">Respostas calculadas a partir dos dados exibidos no painel, com demonstração e importação identificadas.</p>
+        {listening && <p className="mt-2 text-center text-[11px] font-medium text-primary" role="status">Ouvindo… fale a pergunta sobre os dados da {HOLDING_NAME}.</p>}
+        {voiceError && <p className="mt-2 text-center text-[11px] text-destructive" role="alert">{voiceError}</p>}
+        {!voiceError && voiceSupported === false && (
+          <p className="mt-2 text-center text-[11px] text-muted-foreground" role="status">{SPEECH_UNSUPPORTED_MESSAGE}</p>
+        )}
+        <p className="mt-2 text-center text-[11px] text-muted-foreground">Escreva ou fale pelo microfone. Respostas calculadas a partir dos dados exibidos no painel, com demonstração e importação identificadas.</p>
       </form>
     </div>
   );

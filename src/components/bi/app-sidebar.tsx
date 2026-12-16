@@ -22,7 +22,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { BRANDS, getBrand } from "@/lib/bi/brands";
+import { BRANDS, getBrand, HOLDING_NAME } from "@/lib/bi/brands";
 import { DEFAULT_BRAND_SECTION, navigationGroups, type NavigationItem } from "@/lib/bi/navigation";
 import { useAppState } from "./app-state";
 import { cn } from "@/lib/utils";
@@ -87,7 +87,7 @@ function BrandSwitcher() {
         </SidebarMenuButton>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="w-60">
-        <DropdownMenuLabel className="eyebrow">Empresas da holding</DropdownMenuLabel>
+        <DropdownMenuLabel className="eyebrow">Empresas da {HOLDING_NAME}</DropdownMenuLabel>
         <DropdownMenuSeparator />
         {BRANDS.map((b) => (
           <DropdownMenuItem key={b.id} onSelect={() => select(b.id)} className="gap-2.5">
@@ -163,7 +163,7 @@ export function AppSidebar() {
             <span className="bg-brand-gradient size-3 rotate-45 rounded-[3px]" />
           </span>
           <div className="grid leading-tight group-data-[collapsible=icon]:hidden">
-            <span className="text-sm font-semibold tracking-tight">Holding</span>
+            <span className="text-sm font-semibold tracking-tight">{HOLDING_NAME}</span>
             <span className="text-[11px] text-muted-foreground">Growth Intelligence</span>
           </div>
         </div>

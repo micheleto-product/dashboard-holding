@@ -30,9 +30,9 @@ describe("Sinal universal CSV import", () => {
   it("accepts Brazilian Excel CSV with BOM, semicolons and currency values", () => {
     const csv = [
       "\uFEFFdata;empresa;canal;subcanal;natureza;campanha;métrica;valor",
-      "2026-12-15;Empresa A;paga;s6;pago;Meta Ads dezembro;investimento;R$ 1.234,56",
-      "2026-12-15;Empresa A;paga;s6;pago;Meta Ads dezembro;leads;42",
-      "2026-12-15;Empresa A;revops;crm;próprio;Receita total CRM;receita_real;2.000,00",
+      "2026-12-15;Sinal;paga;s6;pago;Meta Ads dezembro;investimento;R$ 1.234,56",
+      "2026-12-15;Sinal;paga;s6;pago;Meta Ads dezembro;leads;42",
+      "2026-12-15;Sinal;revops;crm;próprio;Receita total CRM;receita_real;2.000,00",
     ].join("\n");
 
     const result = parseUniversalCsv(csv, CHANNELS, "test");
@@ -47,9 +47,9 @@ describe("Sinal universal CSV import", () => {
   it("reconciles attributed revenue against CRM revenue", () => {
     const csv = [
       header,
-      "2026-12-15,empresa-a,sociais,s1,orgânico,Conteúdo,receita,900",
-      "2026-12-15,empresa-a,seo,s1,próprio,Conteúdo,receita,600",
-      "2026-12-15,empresa-a,revops,crm,próprio,Receita total CRM,receita_real,1000",
+      "2026-12-15,sinal,sociais,s1,orgânico,Conteúdo,receita,900",
+      "2026-12-15,sinal,seo,s1,próprio,Conteúdo,receita,600",
+      "2026-12-15,sinal,revops,crm,próprio,Receita total CRM,receita_real,1000",
     ].join("\n");
 
     const result = parseUniversalCsv(csv, CHANNELS, "test");
@@ -61,10 +61,10 @@ describe("Sinal universal CSV import", () => {
   it("rejects duplicates, ready-made ratios and missing campaigns with line errors", () => {
     const csv = [
       header,
-      "2026-12-15,empresa-a,paga,s6,pago,Meta Ads,cliques,10",
-      "2026-12-15,empresa-a,paga,s6,pago,Meta Ads,cliques,10",
-      "2026-12-15,empresa-a,paga,s6,pago,Meta Ads,ctr,2",
-      "2026-12-15,empresa-a,paga,s6,pago,,leads,3",
+      "2026-12-15,sinal,paga,s6,pago,Meta Ads,cliques,10",
+      "2026-12-15,sinal,paga,s6,pago,Meta Ads,cliques,10",
+      "2026-12-15,sinal,paga,s6,pago,Meta Ads,ctr,2",
+      "2026-12-15,sinal,paga,s6,pago,,leads,3",
     ].join("\n");
 
     const result = parseUniversalCsv(csv, CHANNELS, "test");

@@ -31,14 +31,14 @@ describe("Navegação do Sinal", () => {
   });
 
   it("monta grupos únicos e sem itens duplicados", () => {
-    const groups = navigationGroups("Empresa A");
+    const groups = navigationGroups("Sinal");
     const itemIds = groups.flatMap((group) => group.items.map((item) => item.id));
 
     expect(groups.map((group) => group.label)).toEqual([
       "Visão Corporativa",
       "Growth",
       "RevOps",
-      "Empresa A · Canais",
+      "Sinal · Canais",
     ]);
     expect(new Set(itemIds).size).toBe(itemIds.length);
   });

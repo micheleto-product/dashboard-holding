@@ -1,6 +1,6 @@
 import Papa from 'papaparse';
 import { addDays, endOfDay, endOfMonth, endOfQuarter, endOfYear, format, startOfQuarter, startOfYear } from 'date-fns';
-import { BRANDS } from './brands';
+import { BRANDS, BRAND_IMPORT_ALIASES } from './brands';
 import { getBrandSummary } from './holding';
 import { type PeriodState } from './period';
 import { CHANNELS, METRICS, NATURES, PILLARS, type Channel, type Metric, type Nature, type PillarId } from './growth-taxonomy';
@@ -182,7 +182,7 @@ export function parseUniversalCsv(text: string, channels: Channel[], version = '
   if(!result.data.length) errors.push('Arquivo sem registros.');
   result.data.forEach((row,i) => {
     const fail = (reason: string) => errors.push(`Linha ${i+2}: ${reason}`);
-    const date = (row['data'] ?? '').trim(), brand = BRANDS.find(b => [b.id,b.name].some(s => normalize(s) === normalize(row['empresa'] ?? '')));
+    const date = (row['data'] ?? '').trim(), brand = BRANDS.find(b => [b.id,b.name].some(s => normalize(s) === normalize(row['empresa'] ?? ''))) ?? BRANDS.find(b => b.id === BRAND_IMPORT_ALIASES[normalize(row['empresa'] ?? '')]);
     const channel = channels.find(c => [c.id,c.name].some(s => normalize(s) === normalize(row['canal'] ?? '')));
     const metric = METRICS.find(m => [m.id,m.name].some(s => normalize(s) === normalize(row['metrica'] ?? '')));
     const nature = NATURES.find(n => normalize(n) === normalize(row['natureza'] ?? ''));
@@ -218,7 +218,7 @@ export function exampleCsv(pillarId = 'receita') {
   const metricIds = METRICS.filter(m => m.pillar === pillarId && m.type !== 'ratio').map(m => m.id);
   const channel = CHANNELS.find(c => c.pillars.includes(pillarId as typeof c.pillars[number])) ?? CHANNELS[0];
   if(!channel) return '';
-  return Papa.unparse({fields:IMPORT_COLUMNS,data:[...metricIds.map(id => [date,'empresa-a',channel.id,'s1',channel.nature,'Campanha exemplo',id,id === 'receita' ? 800 : 100]),[date,'empresa-a','revops','crm','próprio','Receita total CRM','receita_real',1000]]});
+  return Papa.unparse({fields:IMPORT_COLUMNS,data:[...metricIds.map(id => [date,'sinal',channel.id,'s1',channel.nature,'Campanha exemplo',id,id === 'receita' ? 800 : 100]),[date,'sinal','revops','crm','próprio','Receita total CRM','receita_real',1000]]});
 }
 export type ReportFilters = {
   brandId?: string;

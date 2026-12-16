@@ -4,7 +4,7 @@ import { CHANNELS, METRICS, PILLARS, validateCatalog } from "@/lib/bi/growth-tax
 
 const fact = (partial: Partial<Fact>): Fact => ({
   date: "2026-12-15",
-  brandId: "empresa-a",
+  brandId: "sinal",
   channelId: "paga",
   subchannelId: "s6",
   platform: "Instagram",

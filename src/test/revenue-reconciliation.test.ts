@@ -13,8 +13,8 @@ function parse(rows: string[]) {
 describe("Sinal revenue reconciliation", () => {
   it("treats missing CRM revenue as unconfirmed, not as zero", () => {
     const dataset = parse([
-      "2026-12-15,empresa-a,paga,s6,pago,Meta Ads,receita,900",
-      "2026-12-15,empresa-a,paga,s6,pago,Meta Ads,investimento,300",
+      "2026-12-15,sinal,paga,s6,pago,Meta Ads,receita,900",
+      "2026-12-15,sinal,paga,s6,pago,Meta Ads,investimento,300",
     ]);
 
     expect(metricValue(dataset.facts, "receita")).toBeNull();
@@ -30,8 +30,8 @@ describe("Sinal revenue reconciliation", () => {
 
   it("keeps explicit CRM zero as confirmed zero revenue", () => {
     const dataset = parse([
-      "2026-12-15,empresa-a,paga,s6,pago,Meta Ads,receita,900",
-      "2026-12-15,empresa-a,revops,crm,próprio,Receita total CRM,receita_real,0",
+      "2026-12-15,sinal,paga,s6,pago,Meta Ads,receita,900",
+      "2026-12-15,sinal,revops,crm,próprio,Receita total CRM,receita_real,0",
     ]);
 
     expect(metricValue(dataset.facts, "receita")).toBe(0);
@@ -40,10 +40,10 @@ describe("Sinal revenue reconciliation", () => {
 
   it("confirms only company and day scopes present in the CRM ledger", () => {
     const dataset = parse([
-      "2026-12-14,empresa-a,seo,s1,próprio,Conteúdo,receita,400",
-      "2026-12-15,empresa-a,seo,s1,próprio,Conteúdo,receita,600",
-      "2026-12-15,empresa-b,seo,s1,próprio,Conteúdo,receita,700",
-      "2026-12-15,empresa-a,revops,crm,próprio,Receita total CRM,receita_real,1000",
+      "2026-12-14,sinal,seo,s1,próprio,Conteúdo,receita,400",
+      "2026-12-15,sinal,seo,s1,próprio,Conteúdo,receita,600",
+      "2026-12-15,consullex,seo,s1,próprio,Conteúdo,receita,700",
+      "2026-12-15,sinal,revops,crm,próprio,Receita total CRM,receita_real,1000",
     ]);
 
     expect(metricValue(dataset.facts, "receita")).toBeCloseTo(1000);
@@ -58,9 +58,9 @@ describe("Sinal revenue reconciliation", () => {
 
   it("scales over-attributed revenue down to the confirmed CRM total", () => {
     const dataset = parse([
-      "2026-12-15,empresa-a,sociais,s1,orgânico,Conteúdo,receita,900",
-      "2026-12-15,empresa-a,seo,s1,próprio,Conteúdo,receita,600",
-      "2026-12-15,empresa-a,revops,crm,próprio,Receita total CRM,receita_real,1000",
+      "2026-12-15,sinal,sociais,s1,orgânico,Conteúdo,receita,900",
+      "2026-12-15,sinal,seo,s1,próprio,Conteúdo,receita,600",
+      "2026-12-15,sinal,revops,crm,próprio,Receita total CRM,receita_real,1000",
     ]);
 
     expect(metricValue(dataset.facts, "receita")).toBeCloseTo(1000);

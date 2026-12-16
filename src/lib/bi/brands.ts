@@ -1,7 +1,11 @@
 /**
- * Holding brand registry. To add a new company, append an entry here —
- * the sidebar, holding summary, integrations drawer and all 9 brand pages pick it up.
+ * Registro de empresas da Micheleto Company, selecionadas por Guilherme.
+ * Sidebar, resumo da holding, integrações e páginas por empresa derivam daqui.
+ * Os números exibidos continuam sendo dados de demonstração identificados
+ * até conectores reais substituírem os builders de amostra.
  */
+export const HOLDING_NAME = "Micheleto Company";
+
 export type Brand = {
   id: string;
   name: string;
@@ -14,10 +18,57 @@ export type Brand = {
 };
 
 export const BRANDS: Brand[] = [
-  { id: "empresa-a", name: "Empresa A", segment: "Varejo & E-commerce", initials: "A", scale: 1, goalBias: 104 },
-  { id: "empresa-b", name: "Empresa B", segment: "SaaS B2B", initials: "B", scale: 0.62, goalBias: 88 },
-  { id: "empresa-c", name: "Empresa C", segment: "Educação", initials: "C", scale: 0.38, goalBias: 73 },
+  {
+    id: "sinal",
+    name: "Sinal",
+    segment: "Inteligência de Growth",
+    initials: "S",
+    scale: 1,
+    goalBias: 104,
+  },
+  {
+    id: "consullex",
+    name: "Consullex",
+    segment: "Produto digital",
+    initials: "C",
+    scale: 0.62,
+    goalBias: 88,
+  },
+  {
+    id: "abrigo",
+    name: "Abrigo",
+    segment: "Impacto social",
+    initials: "A",
+    scale: 0.38,
+    goalBias: 73,
+  },
+  {
+    id: "binah",
+    name: "Binah",
+    segment: "Produto digital",
+    initials: "B",
+    scale: 0.3,
+    goalBias: 81,
+  },
+  {
+    id: "nexo",
+    name: "Nexo",
+    segment: "Produto digital",
+    initials: "N",
+    scale: 0.24,
+    goalBias: 69,
+  },
 ];
+
+/** Apelidos antigos aceitos só na importação, para CSVs anteriores não quebrarem. */
+export const BRAND_IMPORT_ALIASES: Record<string, string> = {
+  "empresa-a": "sinal",
+  "empresa a": "sinal",
+  "empresa-b": "consullex",
+  "empresa b": "consullex",
+  "empresa-c": "abrigo",
+  "empresa c": "abrigo",
+};
 
 export function getBrand(id: string): Brand | undefined {
   return BRANDS.find((b) => b.id === id);

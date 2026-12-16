@@ -20,9 +20,9 @@ import type { Kpi } from "@/lib/bi/types";
 export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
-      { title: "Resumo Executivo · Holding Growth Intelligence" },
-      { name: "description", content: "Visão consolidada de receita, investimento, CAC, ROAS e leads de todas as empresas da holding." },
-      { property: "og:title", content: "Resumo Executivo · Holding Growth Intelligence" },
+      { title: "Resumo Executivo · Micheleto Company" },
+      { name: "description", content: "Visão consolidada de receita, investimento, CAC, ROAS e leads de todas as empresas da Micheleto Company." },
+      { property: "og:title", content: "Resumo Executivo · Micheleto Company" },
       { property: "og:description", content: "Saúde do grupo em uma tela: KPIs consolidados e comparativo por empresa." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
@@ -62,7 +62,7 @@ function HoldingSummary() {
 
       <KpiGrid kpis={kpis} />
 
-      <Panel title="Comparativo por Empresa" subtitle="Indicadores-chave e status de saúde de cada marca da holding">
+      <Panel title="Comparativo por Empresa" subtitle="Indicadores-chave e status de saúde de cada empresa da Micheleto Company">
         <div className="-mx-4 max-w-[calc(100%+2rem)] overflow-x-auto sm:-mx-5 sm:max-w-[calc(100%+2.5rem)]">
           <table className="w-full min-w-[880px] text-sm">
             <thead>
