@@ -63,7 +63,7 @@ function HoldingSummary() {
       <KpiGrid kpis={kpis} />
 
       <Panel title="Comparativo por Empresa" subtitle="Indicadores-chave e status de saúde de cada marca da holding">
-        <div className="-mx-5 overflow-x-auto">
+        <div className="-mx-4 max-w-[calc(100%+2rem)] overflow-x-auto sm:-mx-5 sm:max-w-[calc(100%+2.5rem)]">
           <table className="w-full min-w-[880px] text-sm">
             <thead>
               <tr className="border-y bg-muted/40">

@@ -1,0 +1,469 @@
+import { createFileRoute, Link, notFound } from "@tanstack/react-router";
+import { Download } from "lucide-react";
+import { useMemo, useState } from "react";
+import { GrowthCatalog } from "@/components/bi/growth-catalog";
+import { GrowthSelect } from "@/components/bi/growth-controls";
+import { GrowthImport } from "@/components/bi/growth-import";
+import { useGrowth } from "@/components/bi/growth-state";
+import { PageHeader, Panel } from "@/components/bi/panel";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { BRANDS } from "@/lib/bi/brands";
+import {
+  buildReportCsv,
+  downloadText,
+  filterReportFacts,
+  metricValue,
+  pillarSummaries,
+  revenueReconciliation,
+  type Fact,
+  type GrowthDataset,
+} from "@/lib/bi/growth-data";
+import { METRICS, PILLARS, VIEWS } from "@/lib/bi/growth-taxonomy";
+import { formatValue } from "@/lib/bi/format";
+import { cn } from "@/lib/utils";
+
+type GrowthView = (typeof VIEWS)[number]["id"];
+
+export const Route = createFileRoute("/growth/$view")({
+  beforeLoad: ({ params }) => {
+    if (!VIEWS.some((view) => view.id === params.view)) throw notFound();
+  },
+  head: ({ params }) => {
+    const view = VIEWS.find((item) => item.id === params.view);
+    return {
+      meta: [
+        { title: `${view?.name ?? "Growth"} · Sinal` },
+        {
+          name: "description",
+          content: "Catálogo, nove pilares, importação universal e relatórios do Sinal.",
+        },
+      ],
+    };
+  },
+  component: GrowthPage,
+});
+
+function GrowthPage() {
+  const { view } = Route.useParams();
+  const { dataset, channels } = useGrowth();
+  const current = VIEWS.find((item) => item.id === view) ?? VIEWS[0];
+
+  return (
+    <div className="mx-auto max-w-[1440px] space-y-6 p-4 md:p-6">
+      <PageHeader
+        eyebrow="Sinal · Growth Intelligence"
+        title={current.name}
+        description="Nove pilares, canais e métricas em uma leitura única para decidir onde colocar verba, o que cortar e qual próximo passo faz sentido."
+        actions={
+          <Badge variant={dataset.mode === "sample" ? "warning" : "success"}>
+            {dataset.mode === "sample" ? "Dados de demonstração" : "Dados importados nesta sessão"}
+          </Badge>
+        }
+      />
+
+      <nav aria-label="Visões de Growth" className="flex flex-wrap gap-2">
+        {VIEWS.map((item) => (
+          <Button
+            key={item.id}
+            asChild
+            size="sm"
+            variant={item.id === view ? "secondary" : "ghost"}
+          >
+            <Link to="/growth/$view" params={{ view: item.id }}>
+              {item.name}
+            </Link>
+          </Button>
+        ))}
+      </nav>
+
+      {view === "catalogo" ? (
+        <GrowthCatalog />
+      ) : view === "importar" ? (
+        <GrowthImport />
+      ) : view === "pilares" ? (
+        <PillarsView facts={dataset.facts} />
+      ) : view === "mapa" ? (
+        <HeatMapView facts={dataset.facts} />
+      ) : view === "relatorios" ? (
+        <ReportsView dataset={dataset} channels={channels} />
+      ) : (
+        <GroupedView
+          facts={dataset.facts}
+          groupBy={view === "plataformas" ? "platform" : "channelId"}
+          channels={channels}
+        />
+      )}
+    </div>
+  );
+}
+
+function PillarsView({ facts }: { facts: Fact[] }) {
+  const summaries = new Map(pillarSummaries(facts).map((summary) => [summary.pillarId, summary]));
+  return (
+    <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+      {PILLARS.map((pillar) => {
+        const metrics = METRICS.filter((metric) => metric.pillar === pillar.id);
+        const summary = summaries.get(pillar.id);
+        return (
+          <Panel
+            key={pillar.id}
+            title={pillar.name}
+            subtitle={`${summary?.metricsWithData ?? 0} de ${metrics.length} métricas com dado · cobertura ${summary?.coveragePercent ?? 0}% · ${summary?.channelsCovered ?? 0} canais`}
+          >
+            <ul className="space-y-2 text-sm">
+              {metrics.map((metric) => (
+                <li key={metric.id} className="flex items-center justify-between gap-3">
+                  <span className="min-w-0 break-words">{metric.name}</span>
+                  <span className="num shrink-0 text-right text-muted-foreground">
+                    {formatMetric(metricValue(facts, metric.id), metric.unit)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </Panel>
+        );
+      })}
+    </div>
+  );
+}
+
+function GroupedView({
+  facts,
+  groupBy,
+  channels,
+}: {
+  facts: Fact[];
+  groupBy: "channelId" | "platform";
+  channels: ReturnType<typeof useGrowth>["channels"];
+}) {
+  const groups = [...new Set(facts.map((fact) => fact[groupBy]))].sort();
+  return (
+    <Panel
+      title={groupBy === "platform" ? "Desempenho por plataforma" : "Desempenho por canal"}
+      subtitle="Receita confirmada, investimento e leads agregados dos registros disponíveis."
+    >
+      <div className="max-w-full overflow-x-auto">
+        <table className="w-full min-w-[720px] text-left text-sm">
+          <thead className="border-b text-xs text-muted-foreground">
+            <tr>
+              <th className="py-3 pr-4 font-medium">
+                {groupBy === "platform" ? "Plataforma" : "Canal"}
+              </th>
+              <th className="py-3 pr-4 text-right font-medium">Receita</th>
+              <th className="py-3 pr-4 text-right font-medium">Investimento</th>
+              <th className="py-3 text-right font-medium">Leads</th>
+            </tr>
+          </thead>
+          <tbody>
+            {groups.map((group) => {
+              const scoped = facts.filter((fact) => fact[groupBy] === group);
+              const label =
+                groupBy === "channelId"
+                  ? (channels.find((channel) => channel.id === group)?.name ?? group)
+                  : group;
+              return (
+                <tr key={group} className="border-b last:border-0">
+                  <td className="py-3 pr-4 font-medium">{label}</td>
+                  <td className="num py-3 pr-4 text-right">
+                    {formatMetric(metricValue(scoped, "receita"), "currency")}
+                  </td>
+                  <td className="num py-3 pr-4 text-right">
+                    {formatMetric(metricValue(scoped, "investimento"), "currency")}
+                  </td>
+                  <td className="num py-3 text-right">
+                    {formatMetric(metricValue(scoped, "leads"), "number")}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </Panel>
+  );
+}
+
+function HeatMapView({ facts }: { facts: Fact[] }) {
+  const { channels } = useGrowth();
+  const counts = new Map<string, number>();
+  for (const channel of channels) {
+    for (const pillar of PILLARS) {
+      const metricIds = new Set(
+        METRICS.filter((metric) => metric.pillar === pillar.id).map((metric) => metric.id),
+      );
+      counts.set(
+        `${channel.id}:${pillar.id}`,
+        facts.filter((fact) => fact.channelId === channel.id && metricIds.has(fact.metricId))
+          .length,
+      );
+    }
+  }
+  const maxCount = Math.max(1, ...counts.values());
+  return (
+    <Panel
+      title="Mapa canal × pilar"
+      subtitle="Quantidade de registros por combinação. Célula vazia significa ausência de dado, não desempenho zero."
+    >
+      <div className="max-w-full overflow-x-auto">
+        <table className="w-full min-w-[980px] text-left text-xs">
+          <thead className="border-b text-muted-foreground">
+            <tr>
+              <th className="py-3 pr-4 font-medium">Canal</th>
+              {PILLARS.map((pillar) => (
+                <th key={pillar.id} className="px-2 py-3 text-center font-medium">
+                  {pillar.name}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {channels.map((channel) => (
+              <tr key={channel.id} className="border-b last:border-0">
+                <td className="py-3 pr-4 font-medium">{channel.name}</td>
+                {PILLARS.map((pillar) => {
+                  const count = counts.get(`${channel.id}:${pillar.id}`) ?? 0;
+                  const intensity = count ? 0.12 + (count / maxCount) * 0.58 : 0;
+                  return (
+                    <td key={pillar.id} className="px-2 py-3 text-center">
+                      <span
+                        aria-label={
+                          count
+                            ? `${channel.name}, ${pillar.name}: ${count} registros`
+                            : `${channel.name}, ${pillar.name}: sem dado`
+                        }
+                        title={count ? `${count} registros` : "Sem dado"}
+                        className={cn(
+                          "inline-flex min-w-8 justify-center rounded-sm px-1.5 py-1",
+                          count ? "text-foreground" : "text-muted-foreground",
+                        )}
+                        style={
+                          count
+                            ? {
+                                backgroundColor: `color-mix(in oklab, var(--primary) ${Math.round(intensity * 100)}%, transparent)`,
+                              }
+                            : undefined
+                        }
+                      >
+                        {count || "—"}
+                      </span>
+                    </td>
+                  );
+                })}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </Panel>
+  );
+}
+
+function ReportsView({
+  dataset,
+  channels,
+}: {
+  dataset: GrowthDataset;
+  channels: ReturnType<typeof useGrowth>["channels"];
+}) {
+  const [brandId, setBrandId] = useState("todas");
+  const [channelId, setChannelId] = useState("todos");
+  const [pillarId, setPillarId] = useState("todos");
+  const [metricId, setMetricId] = useState("todas");
+  const [query, setQuery] = useState("");
+  const filtered = useMemo(
+    () => filterReportFacts(dataset.facts, { brandId, channelId, pillarId, metricId, query }),
+    [brandId, channelId, dataset.facts, metricId, pillarId, query],
+  );
+  const metricOptions = METRICS.filter(
+    (metric) => pillarId === "todos" || metric.pillar === pillarId,
+  );
+  const clearFilters = () => {
+    setBrandId("todas");
+    setChannelId("todos");
+    setPillarId("todos");
+    setMetricId("todas");
+    setQuery("");
+  };
+  const exportCsv = () => {
+    downloadText(
+      buildReportCsv(filtered, channels, dataset),
+      `sinal-relatorio-${dataset.mode}-${filtered.length}-registros.csv`,
+      "text/csv;charset=utf-8",
+    );
+  };
+
+  return (
+    <Panel
+      title="Relatório de Growth"
+      subtitle={`${filtered.length} de ${dataset.facts.length} registros · ${
+        dataset.mode === "sample" ? "demonstração identificada" : "importação da sessão"
+      }`}
+    >
+      <div className="space-y-5">
+        <p className="max-w-2xl text-sm text-muted-foreground">
+          Filtre, confira a prévia e exporte exatamente o recorte mostrado. O CSV mantém empresa,
+          canal, subcanal, plataforma, campanha, pilar, métrica, valor, fonte e origem dos dados.
+        </p>
+
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+          <GrowthSelect
+            label="Empresa"
+            value={brandId}
+            onChange={setBrandId}
+            options={[{ id: "todas", name: "Todas" }, ...BRANDS]}
+          />
+          <GrowthSelect
+            label="Canal"
+            value={channelId}
+            onChange={setChannelId}
+            options={[{ id: "todos", name: "Todos" }, ...channels]}
+          />
+          <GrowthSelect
+            label="Pilar"
+            value={pillarId}
+            onChange={(value) => {
+              setPillarId(value);
+              setMetricId("todas");
+            }}
+            options={[{ id: "todos", name: "Todos" }, ...PILLARS]}
+          />
+          <GrowthSelect
+            label="Métrica"
+            value={metricId}
+            onChange={setMetricId}
+            options={[{ id: "todas", name: "Todas" }, ...metricOptions]}
+          />
+          <label className="grid min-w-0 gap-1.5 text-xs text-muted-foreground">
+            <span>Buscar campanha, plataforma ou fonte</span>
+            <Input
+              aria-label="Buscar campanha, plataforma ou fonte"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder="Ex.: Meta Ads"
+              className="bg-card text-foreground"
+            />
+          </label>
+        </div>
+
+        <RevenueStatus dataset={dataset} />
+
+        <div className="grid gap-3 sm:grid-cols-3">
+          {[
+            ["Receita no recorte", formatMetric(metricValue(filtered, "receita"), "currency")],
+            [
+              "Investimento no recorte",
+              formatMetric(metricValue(filtered, "investimento"), "currency"),
+            ],
+            ["Leads no recorte", formatMetric(metricValue(filtered, "leads"), "number")],
+          ].map(([label, value]) => (
+            <div key={label} className="rounded-lg border bg-card p-4">
+              <p className="text-xs text-muted-foreground">{label}</p>
+              <p className="num mt-1 text-lg font-semibold">{value}</p>
+            </div>
+          ))}
+        </div>
+
+        <div className="max-w-full overflow-x-auto border-y">
+          <table className="w-full min-w-[820px] text-left text-sm">
+            <thead className="border-b text-xs text-muted-foreground">
+              <tr>
+                <th className="py-3 pr-4 font-medium">Data</th>
+                <th className="py-3 pr-4 font-medium">Empresa</th>
+                <th className="py-3 pr-4 font-medium">Canal</th>
+                <th className="py-3 pr-4 font-medium">Campanha</th>
+                <th className="py-3 pr-4 font-medium">Métrica</th>
+                <th className="py-3 text-right font-medium">Valor</th>
+              </tr>
+            </thead>
+            <tbody>
+              {filtered.slice(0, 20).map((fact, index) => {
+                const metric = METRICS.find((item) => item.id === fact.metricId);
+                return (
+                  <tr
+                    key={`${fact.date}-${fact.brandId}-${fact.channelId}-${fact.metricId}-${index}`}
+                    className="border-b last:border-0"
+                  >
+                    <td className="py-3 pr-4">{fact.date}</td>
+                    <td className="py-3 pr-4">
+                      {BRANDS.find((brand) => brand.id === fact.brandId)?.name ?? fact.brandId}
+                    </td>
+                    <td className="py-3 pr-4">
+                      {channels.find((channel) => channel.id === fact.channelId)?.name ??
+                        fact.channelId}
+                    </td>
+                    <td className="py-3 pr-4">{fact.campaign}</td>
+                    <td className="py-3 pr-4">{metric?.name ?? fact.metricId}</td>
+                    <td className="num py-3 text-right">
+                      {formatMetric(fact.value, metric?.unit ?? "number")}
+                    </td>
+                  </tr>
+                );
+              })}
+              {!filtered.length && (
+                <tr>
+                  <td colSpan={6} className="py-8 text-center text-muted-foreground">
+                    Nenhum registro neste recorte. Ajuste os filtros para exportar.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+        {filtered.length > 20 && (
+          <p className="text-xs text-muted-foreground">
+            Prévia dos primeiros 20 registros. O CSV exporta os {filtered.length} registros do
+            recorte.
+          </p>
+        )}
+
+        <div className="flex flex-wrap gap-2">
+          <Button onClick={exportCsv} disabled={!filtered.length}>
+            <Download /> Exportar CSV filtrado
+          </Button>
+          <Button variant="outline" onClick={clearFilters}>
+            Limpar filtros
+          </Button>
+        </div>
+      </div>
+    </Panel>
+  );
+}
+
+function formatMetric(
+  value: number | null,
+  unit: "number" | "currency" | "percent" | "multiplier",
+) {
+  return value === null ? "Sem dado" : formatValue(value, unit);
+}
+
+function RevenueStatus({ dataset }: { dataset: GrowthDataset }) {
+  const revenue = revenueReconciliation(dataset);
+  if (revenue.status === "sem-conferencia") {
+    return (
+      <p role="status" className="rounded-lg border border-warning/40 bg-warning-soft p-4 text-sm">
+        Receita sem conferência: importe <code>receita_real</code> do CRM ou e-commerce para a
+        receita confirmada e o ROAS entrarem na leitura. Sem essa fonte, o Sinal mostra sem dado em
+        vez de fingir zero.
+      </p>
+    );
+  }
+  return (
+    <p role="status" className="rounded-lg border bg-card p-4 text-sm text-muted-foreground">
+      Receita conferida no CRM ou e-commerce:{" "}
+      <span className="num font-medium text-foreground">
+        {formatMetric(revenue.confirmed, "currency")}
+      </span>{" "}
+      · atribuída a canais:{" "}
+      <span className="num font-medium text-foreground">
+        {formatMetric(revenue.attributed, "currency")}
+      </span>{" "}
+      · não atribuída:{" "}
+      <span className="num font-medium text-foreground">
+        {formatMetric(revenue.unattributed, "currency")}
+      </span>
+      .
+    </p>
+  );
+}

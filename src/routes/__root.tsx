@@ -104,7 +104,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
         rel: "stylesheet",
         href: appCss,
       },
-      { rel: "icon", href: "/favicon.ico", type: "image/x-icon" },
+      { rel: "icon", href: `${import.meta.env.BASE_URL}favicon.ico`, type: "image/x-icon" },
     ],
   }),
   shellComponent: RootShell,
@@ -141,7 +141,7 @@ function RootComponent() {
               <AppSidebar />
               <SidebarInset className="min-w-0">
                 <AppHeader />
-                <main className="bg-glow flex-1">
+                <main className="bg-glow min-w-0 flex-1 overflow-x-clip">
                   {/* Required: nested routes render here. */}
                   <Outlet />
                 </main>

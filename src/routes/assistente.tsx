@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { ArrowUp, Lightbulb, Sparkles } from "lucide-react";
 import { useAppState } from "@/components/bi/app-state";
+import { useGrowth } from "@/components/bi/growth-state";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { answer, type AssistantReply } from "@/lib/bi/assistant";
@@ -28,12 +29,16 @@ const SUGGESTIONS = [
   "Qual empresa tem o melhor ROAS?",
   "Quais marcas estão abaixo da meta?",
   "Compare o CAC entre as empresas",
-  "Como está a geração de leads?",
-  "Resuma a saúde do grupo",
+  "Como está a geração de leads por empresa e canal?",
+  "Qual o investimento por empresa e canal?",
+  "Como está a meta de receita?",
+  "Qual é a cobertura dos 9 pilares?",
+  "A receita está conferida no CRM?",
 ];
 
 function AssistantPage() {
   const { period } = useAppState();
+  const { dataset } = useGrowth();
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState("");
   const [thinking, setThinking] = useState(false);
@@ -50,7 +55,7 @@ function AssistantPage() {
     setInput("");
     setThinking(true);
     setTimeout(() => {
-      setMessages((m) => [...m, { id: Date.now() + 1, role: "assistant", reply: answer(q, period) }]);
+      setMessages((m) => [...m, { id: Date.now() + 1, role: "assistant", reply: answer(q, period, dataset) }]);
       setThinking(false);
     }, 650);
   };
@@ -87,7 +92,7 @@ function AssistantPage() {
                   </span>
                 )}
                 {m.role === "user" ? (
-                  <p className="max-w-[80%] rounded-2xl rounded-br-md bg-primary px-4 py-2.5 text-sm text-primary-foreground">{m.text}</p>
+                  <p className="max-w-[85%] rounded-2xl rounded-br-md bg-primary px-4 py-2.5 text-sm break-words text-primary-foreground sm:max-w-[80%]">{m.text}</p>
                 ) : (
                   m.reply && <ReplyView reply={m.reply} />
                 )}
@@ -135,7 +140,7 @@ function AssistantPage() {
             <ArrowUp />
           </Button>
         </div>
-        <p className="mt-2 text-center text-[11px] text-muted-foreground">Respostas calculadas a partir dos dados exibidos no painel.</p>
+        <p className="mt-2 text-center text-[11px] text-muted-foreground">Respostas calculadas a partir dos dados exibidos no painel, com demonstração e importação identificadas.</p>
       </form>
     </div>
   );
@@ -143,7 +148,7 @@ function AssistantPage() {
 
 function ReplyView({ reply }: { reply: AssistantReply }) {
   return (
-    <div className="min-w-0 flex-1 space-y-3 text-sm leading-relaxed">
+    <div className="min-w-0 flex-1 space-y-3 text-sm leading-relaxed break-words">
       <p>{reply.text}</p>
       {reply.bullets && (
         <ul className="surface divide-y overflow-hidden">
