@@ -150,9 +150,21 @@ export function createHandler({ config, store, fetchImpl = fetch }) {
         });
       }
 
+      if (req.method === "GET" && path === "/auth/status") {
+        const users = allCorporateUsers();
+        return send(req, res, 200, {
+          ok: true,
+          loginConfigured: Boolean(config.sessionSecret),
+          ownerAccountExists: users.some((u) => u.role === "owner" && u.active !== false),
+          needsOwnerAccount: Boolean(config.sessionSecret) && !users.length,
+          primaryOwnerEmail: "micheleto.ux@outlook.com",
+        });
+      }
+
       // Login corporativo individual (dono e C-Levels). Fail-closed sem SESSION_SECRET/usuários.
       if (req.method === "POST" && path === "/auth/login") {
-        if (!config.sessionSecret || !allCorporateUsers().length) return fail(req, res, 503, "login_not_configured");
+        if (!config.sessionSecret) return fail(req, res, 503, "login_not_configured");
+        if (!allCorporateUsers().length) return fail(req, res, 409, "owner_account_required");
         const body = await readBody(req).catch(() => null);
         if (!body?.email || !body?.password) return fail(req, res, 400, "email_password_required");
         const user = authenticateCorporateUser(allCorporateUsers(), body.email, body.password);

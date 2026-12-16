@@ -20,6 +20,7 @@ import {
   parseAccounts,
   parseSession,
   permissionLabel,
+  PRIMARY_OWNER_EMAIL,
   resolveApiUrl,
   type CorporateUser,
 } from "@/lib/bi/auth";
@@ -89,16 +90,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 }
 
 function LoginScreen({ onLogin }: { onLogin: (u: CorporateUser) => void }) {
-  const [email, setEmail] = useState("");
+  const [email, setEmail] = useState(PRIMARY_OWNER_EMAIL);
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [tab, setTab] = useState<"entrar" | "criar">("entrar");
   const [holdingName, setHoldingName] = useState("Micheleto Company");
-  const [adminName, setAdminName] = useState("");
+  const [adminName, setAdminName] = useState("Guilherme Micheleto");
   const [localAccounts, setLocalAccounts] = useState<CorporateUser[]>([]);
   useEffect(() => {
     setLocalAccounts(parseAccounts(localStorage.getItem(ACCOUNTS_KEY)));
+    if (!SINAL_API_URL) return;
+    fetch(`${SINAL_API_URL}/auth/status`, { credentials: "include" })
+      .then((r) => r.json())
+      .then((d) => {
+        if (d?.needsOwnerAccount) setTab("criar");
+        if (d?.primaryOwnerEmail) setEmail(d.primaryOwnerEmail);
+      })
+      .catch(() => {});
   }, []);
   const presentationUsers = dedupeAccounts([
     ...PRESENTATION_USERS,
@@ -123,15 +132,20 @@ function LoginScreen({ onLogin }: { onLogin: (u: CorporateUser) => void }) {
         body: JSON.stringify({ email, password }),
       });
       const data = await res.json().catch(() => ({}));
-      if (res.status === 503)
-        throw new Error("not_configured");
+      if (res.status === 409 || data.error === "owner_account_required") {
+        setTab("criar");
+        throw new Error("owner_required");
+      }
+      if (res.status === 503) throw new Error("not_configured");
       if (!res.ok || !data.user) throw new Error("invalid");
       onLogin(normalizeUser({ ...data.user, mode: "api" }));
     } catch (err) {
       setError(
-        err instanceof Error && err.message === "not_configured"
-          ? "Back-end publicado, mas login real ainda aguarda as variáveis seguras na Vercel. Para apresentar agora, escolha seu cargo abaixo."
-          : "E-mail ou senha inválidos. Confira e tente de novo.",
+        err instanceof Error && err.message === "owner_required"
+          ? "Login real ativo. Falta só criar a conta única do Dono com micheleto.ux@outlook.com e senha de 12+ caracteres."
+          : err instanceof Error && err.message === "not_configured"
+            ? "Login real ainda não configurado no servidor. Confira as variáveis seguras na Vercel."
+            : "E-mail ou senha inválidos. Confira e tente de novo.",
       );
     } finally {
       setLoading(false);

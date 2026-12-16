@@ -293,7 +293,11 @@ test("rotas /api/* da Vercel e aliases funcionam na mesma origem", async () => {
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ email: "a@b.com", password: "x" }),
     });
-    assert.equal(login.status, 503); // sem usuários: fail-closed, não finge login
+    assert.equal(login.status, 409); // variáveis ativas, falta conta do Dono
+    const status = await (await fetch(`${base}/api/auth/status`)).json();
+    assert.equal(status.loginConfigured, true);
+    assert.equal(status.needsOwnerAccount, true);
+    assert.equal(status.primaryOwnerEmail, "micheleto.ux@outlook.com");
   });
 });
 
