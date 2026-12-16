@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AssistenteRouteImport } from './routes/assistente'
+import { Route as ContasRouteImport } from './routes/contas'
 import { Route as GrowthViewRouteImport } from './routes/growth.$view'
 import { Route as MarcaBrandIdSectionRouteImport } from './routes/marca.$brandId.$section'
 
@@ -22,6 +23,11 @@ const IndexRoute = IndexRouteImport.update({
 const AssistenteRoute = AssistenteRouteImport.update({
   id: '/assistente',
   path: '/assistente',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ContasRoute = ContasRouteImport.update({
+  id: '/contas',
+  path: '/contas',
   getParentRoute: () => rootRouteImport,
 } as any)
 const GrowthViewRoute = GrowthViewRouteImport.update({
@@ -38,12 +44,14 @@ const MarcaBrandIdSectionRoute = MarcaBrandIdSectionRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/assistente': typeof AssistenteRoute
+  '/contas': typeof ContasRoute
   '/growth/$view': typeof GrowthViewRoute
   '/marca/$brandId/$section': typeof MarcaBrandIdSectionRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/assistente': typeof AssistenteRoute
+  '/contas': typeof ContasRoute
   '/growth/$view': typeof GrowthViewRoute
   '/marca/$brandId/$section': typeof MarcaBrandIdSectionRoute
 }
@@ -51,18 +59,30 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/assistente': typeof AssistenteRoute
+  '/contas': typeof ContasRoute
   '/growth/$view': typeof GrowthViewRoute
   '/marca/$brandId/$section': typeof MarcaBrandIdSectionRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/assistente' | '/growth/$view' | '/marca/$brandId/$section'
+  fullPaths:
+    | '/'
+    | '/assistente'
+    | '/contas'
+    | '/growth/$view'
+    | '/marca/$brandId/$section'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/assistente' | '/growth/$view' | '/marca/$brandId/$section'
+  to:
+    | '/'
+    | '/assistente'
+    | '/contas'
+    | '/growth/$view'
+    | '/marca/$brandId/$section'
   id:
     | '__root__'
     | '/'
     | '/assistente'
+    | '/contas'
     | '/growth/$view'
     | '/marca/$brandId/$section'
   fileRoutesById: FileRoutesById
@@ -70,6 +90,7 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AssistenteRoute: typeof AssistenteRoute
+  ContasRoute: typeof ContasRoute
   GrowthViewRoute: typeof GrowthViewRoute
   MarcaBrandIdSectionRoute: typeof MarcaBrandIdSectionRoute
 }
@@ -88,6 +109,13 @@ declare module '@tanstack/react-router' {
       path: '/assistente'
       fullPath: '/assistente'
       preLoaderRoute: typeof AssistenteRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/contas': {
+      id: '/contas'
+      path: '/contas'
+      fullPath: '/contas'
+      preLoaderRoute: typeof ContasRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/growth/$view': {
@@ -110,6 +138,7 @@ declare module '@tanstack/react-router' {
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AssistenteRoute: AssistenteRoute,
+  ContasRoute: ContasRoute,
   GrowthViewRoute: GrowthViewRoute,
   MarcaBrandIdSectionRoute: MarcaBrandIdSectionRoute,
 }

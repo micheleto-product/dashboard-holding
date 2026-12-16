@@ -60,6 +60,16 @@ continuam no front como leitura registrada com data, identificados.
 | POST | `/api/disconnect/linkedin` | admin | apaga a conexão |
 | GET | `/api/metrics/linkedin?brand=micheleto-growth` | admin ou viewer da empresa | snapshot mais recente |
 | GET | `/api/metrics/linkedin/history?brand=...&limit=50` | admin ou viewer da empresa | histórico de snapshots |
+| POST | `/auth/holding` | primeira conta ou chave admin | cria holding + administrador |
+| POST | `/auth/login` | conta corporativa | login individual com sessão segura |
+| GET | `/api/accounts` | administrador/coadministrador | contas da mesma holding |
+| POST | `/api/accounts` | administrador/coadministrador | cria conta ligada à holding |
+| PATCH | `/api/accounts/:id` | administrador/coadministrador | altera nível, escopo ou ativa/desativa |
+
+Níveis de acesso: `admin` administra tudo, `co-admin` administra junto e
+cria contas comuns, `exporter` vê e exporta o escopo, `viewer` só
+visualiza e `production` só vê números, sem exportar nem mexer. Cargo,
+empresa (`brands`) e canal (`channels`) são separados do nível.
 
 Autenticação: header `x-api-key` (ou `Authorization: Bearer`). Admin usa
 `ADMIN_API_KEY`. Leitura por empresa usa `VIEWER_API_KEYS` no formato

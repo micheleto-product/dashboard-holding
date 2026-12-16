@@ -9,6 +9,7 @@ import {
   Network,
   Sparkles,
   Upload,
+  Users,
   type LucideIcon,
 } from "lucide-react";
 
@@ -22,6 +23,7 @@ export type NavigationItem = {
   target:
     | { kind: "home" }
     | { kind: "assistant" }
+    | { kind: "accounts" }
     | { kind: "growth"; view: string }
     | { kind: "brand-section"; section: string };
 };
@@ -98,6 +100,13 @@ export const CORPORATE_NAVIGATION: NavigationItem[] = [
     description: "Visão consolidada da holding",
     icon: LayoutDashboard,
     target: { kind: "home" },
+  },
+  {
+    id: "contas",
+    title: "Contas e permissões",
+    description: "Administrador cria contas da holding",
+    icon: Users,
+    target: { kind: "accounts" },
   },
   {
     id: "assistente",

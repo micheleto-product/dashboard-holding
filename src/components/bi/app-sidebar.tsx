@@ -27,7 +27,14 @@ import { DEFAULT_BRAND_SECTION, navigationGroups, type NavigationItem } from "@/
 import { useAppState } from "./app-state";
 import { cn } from "@/lib/utils";
 import { useAuth } from "./auth-state";
-import { canViewSection, hasFullAccess } from "@/lib/bi/auth";
+import {
+  canManageAccounts,
+  canUseAssistant,
+  canUseReports,
+  canViewBrand,
+  canViewSection,
+  hasFullAccess,
+} from "@/lib/bi/auth";
 
 export function BrandMark({ initials, className }: { initials: string; className?: string }) {
   return (
@@ -60,6 +67,8 @@ function BrandSwitcher() {
   const { state } = useSidebar();
   const brand = getBrand(brandId) ?? BRANDS[0]!;
 
+  const { user } = useAuth();
+  const visibleBrands = BRANDS.filter((b) => canViewBrand(user, b.id));
   const select = (id: string) => {
     setBrandId(id);
     navigate({
@@ -91,7 +100,7 @@ function BrandSwitcher() {
       <DropdownMenuContent align="start" className="w-60">
         <DropdownMenuLabel className="eyebrow">Empresas da {HOLDING_NAME}</DropdownMenuLabel>
         <DropdownMenuSeparator />
-        {BRANDS.map((b) => (
+        {visibleBrands.map((b) => (
           <DropdownMenuItem key={b.id} onSelect={() => select(b.id)} className="gap-2.5">
             <BrandMark initials={b.initials} className="size-6 text-[10px]" />
             <div className="grid flex-1 leading-tight">
@@ -113,10 +122,21 @@ export function AppSidebar() {
   const { user } = useAuth();
   // Gestor/coordenador de canal: só o canal dele, em todas as empresas.
   const groups = navigationGroups(brand.name)
-    .map((g) => ({ ...g, items: g.items.filter((item) =>
-      hasFullAccess(user) ? true
-      : item.target.kind === "brand-section" ? canViewSection(user, item.target.section)
-      : false) }))
+    .map((g) => ({
+      ...g,
+      items: g.items.filter((item) => {
+        if (item.target.kind === "accounts") return canManageAccounts(user);
+        if (item.target.kind === "assistant") return canUseAssistant(user);
+        if (item.target.kind === "growth" && item.target.view === "relatorios")
+          return canUseReports(user);
+        if (item.target.kind === "growth" && item.target.view === "importar")
+          return canManageAccounts(user);
+        if (hasFullAccess(user)) return true;
+        return item.target.kind === "brand-section"
+          ? canViewSection(user, item.target.section)
+          : false;
+      }),
+    }))
     .filter((g) => g.items.length > 0);
 
   const isActive = (item: NavigationItem) => {
@@ -125,6 +145,8 @@ export function AppSidebar() {
         return pathname === "/";
       case "assistant":
         return pathname === "/assistente";
+      case "accounts":
+        return pathname === "/contas";
       case "growth":
         return pathname === `/growth/${item.target.view}`;
       case "brand-section":
@@ -146,6 +168,8 @@ export function AppSidebar() {
         return <Link to="/">{content}</Link>;
       case "assistant":
         return <Link to="/assistente">{content}</Link>;
+      case "accounts":
+        return <Link to="/contas">{content}</Link>;
       case "growth":
         return (
           <Link to="/growth/$view" params={{ view: item.target.view }}>

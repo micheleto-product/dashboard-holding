@@ -86,6 +86,15 @@ export class Store {
     };
   }
 
+  loadAccounts() {
+    const list = this.#readJson("accounts.json", []);
+    return Array.isArray(list) ? list : [];
+  }
+  saveAccounts(accounts) {
+    this.#writeJson("accounts.json", accounts);
+    return accounts;
+  }
+
   clearConnection() {
     this.#writeJson("connection.json", null);
   }

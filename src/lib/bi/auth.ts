@@ -1,7 +1,32 @@
 export type CorporateRole =
-  | "owner" | "ceo" | "vp-marketing" | "marketing-director"
-  | "cfo" | "coo" | "cto" | "cmo" | "cro"
-  | "channel-manager" | "channel-coordinator";
+  | "owner"
+  | "ceo"
+  | "vp-marketing"
+  | "marketing-director"
+  | "cfo"
+  | "coo"
+  | "cto"
+  | "cmo"
+  | "cro"
+  | "channel-manager"
+  | "channel-coordinator";
+
+export type AccessLevel = "admin" | "co-admin" | "exporter" | "viewer" | "production";
+export const ACCESS_LEVEL_LABELS: Record<AccessLevel, string> = {
+  admin: "Administrador",
+  "co-admin": "Coadministrador",
+  exporter: "Exportação",
+  viewer: "Visualizador",
+  production: "Produção · só ver números",
+};
+export const ACCESS_LEVEL_DESCRIPTIONS: Record<AccessLevel, string> = {
+  admin: "Administra a holding, cria contas e vê o escopo liberado.",
+  "co-admin": "Administra junto, cria contas comuns e não altera o administrador.",
+  exporter: "Vê os números do escopo e exporta relatórios. Não mexe nos dados.",
+  viewer: "Só visualiza os números do escopo. Não exporta nem mexe.",
+  production: "Só vê números do canal/empresa liberados. Não exporta nem mexe em nada.",
+};
+export const DEFAULT_HOLDING = { id: "micheleto-company", name: "Micheleto Company" };
 
 export interface CorporateUser {
   id: string;
@@ -9,9 +34,15 @@ export interface CorporateUser {
   email: string;
   role: CorporateRole;
   roleLabel: string;
-  /** Por hora todos veem os mesmos dados. Futuro: restringir por empresa. */
+  /** Holding dona da conta. Toda conta nasce ligada a uma holding. */
+  holdingId: string;
+  holdingName: string;
+  /** Nível de acesso, separado do cargo. */
+  accessLevel: AccessLevel;
+  active?: boolean;
+  /** Empresas visíveis. ["*"] = todas as empresas da holding. */
   brands: string[];
-  /** Canais/seções visíveis. ["*"] = tudo. Gestor de canal: só o canal dele, em todas as empresas. */
+  /** Canais/seções visíveis. ["*"] = tudo. Gestor de canal: só o canal dele. */
   channels: string[];
   mode: "api" | "presentation";
 }
@@ -32,43 +63,377 @@ export const ROLE_LABELS: Record<CorporateRole, string> = {
 
 export const MEDIA_CHANNELS = ["facebook", "instagram", "linkedin", "tiktok"];
 /** Cargos com visão total: dono, CEO, VP e Diretor de Marketing e demais C-Levels. */
-export const FULL_ACCESS_ROLES: CorporateRole[] = ["owner", "ceo", "vp-marketing", "marketing-director", "cfo", "coo", "cto", "cmo", "cro"];
+export const FULL_ACCESS_ROLES: CorporateRole[] = [
+  "owner",
+  "ceo",
+  "vp-marketing",
+  "marketing-director",
+  "cfo",
+  "coo",
+  "cto",
+  "cmo",
+  "cro",
+];
 
 /** Contas individuais de apresentação. Sem senha real: produção usa API. */
 export const PRESENTATION_USERS: CorporateUser[] = [
-  { id: "guilherme-owner", name: "Guilherme Micheleto", email: "guilherme@micheleto.company", role: "owner", roleLabel: ROLE_LABELS.owner, brands: ["*"], channels: ["*"], mode: "presentation" },
-  { id: "vp-marketing", name: "Vice-presidente de Marketing", email: "vp.marketing@micheleto.company", role: "vp-marketing", roleLabel: ROLE_LABELS["vp-marketing"], brands: ["*"], channels: ["*"], mode: "presentation" },
-  { id: "diretor-marketing", name: "Diretor de Marketing", email: "diretor.marketing@micheleto.company", role: "marketing-director", roleLabel: ROLE_LABELS["marketing-director"], brands: ["*"], channels: ["*"], mode: "presentation" },
-  { id: "ceo", name: "CEO", email: "ceo@micheleto.company", role: "ceo", roleLabel: ROLE_LABELS.ceo, brands: ["*"], channels: ["*"], mode: "presentation" },
-  { id: "cfo", name: "CFO", email: "cfo@micheleto.company", role: "cfo", roleLabel: ROLE_LABELS.cfo, brands: ["*"], channels: ["*"], mode: "presentation" },
-  { id: "coo", name: "COO", email: "coo@micheleto.company", role: "coo", roleLabel: ROLE_LABELS.coo, brands: ["*"], channels: ["*"], mode: "presentation" },
-  { id: "cto", name: "CTO", email: "cto@micheleto.company", role: "cto", roleLabel: ROLE_LABELS.cto, brands: ["*"], channels: ["*"], mode: "presentation" },
-  { id: "cmo", name: "CMO", email: "cmo@micheleto.company", role: "cmo", roleLabel: ROLE_LABELS.cmo, brands: ["*"], channels: ["*"], mode: "presentation" },
-  { id: "cro", name: "CRO", email: "cro@micheleto.company", role: "cro", roleLabel: ROLE_LABELS.cro, brands: ["*"], channels: ["*"], mode: "presentation" },
-  { id: "gestor-midias", name: "Gestor de Mídias", email: "gestor.midias@micheleto.company", role: "channel-manager", roleLabel: "Gestor de Mídias", brands: ["*"], channels: MEDIA_CHANNELS, mode: "presentation" },
-  { id: "coordenador-seo", name: "Coordenador de Site & SEO", email: "coordenador.seo@micheleto.company", role: "channel-coordinator", roleLabel: "Coordenador de Site & SEO", brands: ["*"], channels: ["site-seo"], mode: "presentation" },
-  { id: "gestor-trafego", name: "Gestor de Tráfego Pago", email: "gestor.trafego@micheleto.company", role: "channel-manager", roleLabel: "Gestor de Tráfego Pago", brands: ["*"], channels: ["meta-ads"], mode: "presentation" },
-  { id: "gestor-revops", name: "Gestor de RevOps", email: "gestor.revops@micheleto.company", role: "channel-manager", roleLabel: "Gestor de RevOps", brands: ["*"], channels: ["revops"], mode: "presentation" },
+  {
+    id: "guilherme-owner",
+    name: "Guilherme Micheleto",
+    email: "guilherme@micheleto.company",
+    role: "owner",
+    roleLabel: ROLE_LABELS.owner,
+    brands: ["*"],
+    channels: ["*"],
+    holdingId: DEFAULT_HOLDING.id,
+    holdingName: DEFAULT_HOLDING.name,
+    accessLevel: "admin",
+    mode: "presentation",
+  },
+  {
+    id: "vp-marketing",
+    name: "Vice-presidente de Marketing",
+    email: "vp.marketing@micheleto.company",
+    role: "vp-marketing",
+    roleLabel: ROLE_LABELS["vp-marketing"],
+    brands: ["*"],
+    channels: ["*"],
+    holdingId: DEFAULT_HOLDING.id,
+    holdingName: DEFAULT_HOLDING.name,
+    accessLevel: "co-admin",
+    mode: "presentation",
+  },
+  {
+    id: "diretor-marketing",
+    name: "Diretor de Marketing",
+    email: "diretor.marketing@micheleto.company",
+    role: "marketing-director",
+    roleLabel: ROLE_LABELS["marketing-director"],
+    brands: ["*"],
+    channels: ["*"],
+    holdingId: DEFAULT_HOLDING.id,
+    holdingName: DEFAULT_HOLDING.name,
+    accessLevel: "co-admin",
+    mode: "presentation",
+  },
+  {
+    id: "ceo",
+    name: "CEO",
+    email: "ceo@micheleto.company",
+    role: "ceo",
+    roleLabel: ROLE_LABELS.ceo,
+    brands: ["*"],
+    channels: ["*"],
+    holdingId: DEFAULT_HOLDING.id,
+    holdingName: DEFAULT_HOLDING.name,
+    accessLevel: "co-admin",
+    mode: "presentation",
+  },
+  {
+    id: "cfo",
+    name: "CFO",
+    email: "cfo@micheleto.company",
+    role: "cfo",
+    roleLabel: ROLE_LABELS.cfo,
+    brands: ["*"],
+    channels: ["*"],
+    holdingId: DEFAULT_HOLDING.id,
+    holdingName: DEFAULT_HOLDING.name,
+    accessLevel: "viewer",
+    mode: "presentation",
+  },
+  {
+    id: "coo",
+    name: "COO",
+    email: "coo@micheleto.company",
+    role: "coo",
+    roleLabel: ROLE_LABELS.coo,
+    brands: ["*"],
+    channels: ["*"],
+    holdingId: DEFAULT_HOLDING.id,
+    holdingName: DEFAULT_HOLDING.name,
+    accessLevel: "viewer",
+    mode: "presentation",
+  },
+  {
+    id: "cto",
+    name: "CTO",
+    email: "cto@micheleto.company",
+    role: "cto",
+    roleLabel: ROLE_LABELS.cto,
+    brands: ["*"],
+    channels: ["*"],
+    holdingId: DEFAULT_HOLDING.id,
+    holdingName: DEFAULT_HOLDING.name,
+    accessLevel: "viewer",
+    mode: "presentation",
+  },
+  {
+    id: "cmo",
+    name: "CMO",
+    email: "cmo@micheleto.company",
+    role: "cmo",
+    roleLabel: ROLE_LABELS.cmo,
+    brands: ["*"],
+    channels: ["*"],
+    holdingId: DEFAULT_HOLDING.id,
+    holdingName: DEFAULT_HOLDING.name,
+    accessLevel: "viewer",
+    mode: "presentation",
+  },
+  {
+    id: "cro",
+    name: "CRO",
+    email: "cro@micheleto.company",
+    role: "cro",
+    roleLabel: ROLE_LABELS.cro,
+    brands: ["*"],
+    channels: ["*"],
+    holdingId: DEFAULT_HOLDING.id,
+    holdingName: DEFAULT_HOLDING.name,
+    accessLevel: "viewer",
+    mode: "presentation",
+  },
+  {
+    id: "gestor-midias",
+    name: "Gestor de Mídias",
+    email: "gestor.midias@micheleto.company",
+    role: "channel-manager",
+    roleLabel: "Gestor de Mídias",
+    brands: ["*"],
+    channels: MEDIA_CHANNELS,
+    holdingId: DEFAULT_HOLDING.id,
+    holdingName: DEFAULT_HOLDING.name,
+    accessLevel: "viewer",
+    mode: "presentation",
+  },
+  {
+    id: "coordenador-seo",
+    name: "Coordenador de Site & SEO",
+    email: "coordenador.seo@micheleto.company",
+    role: "channel-coordinator",
+    roleLabel: "Coordenador de Site & SEO",
+    brands: ["*"],
+    channels: ["site-seo"],
+    holdingId: DEFAULT_HOLDING.id,
+    holdingName: DEFAULT_HOLDING.name,
+    accessLevel: "viewer",
+    mode: "presentation",
+  },
+  {
+    id: "gestor-trafego",
+    name: "Gestor de Tráfego Pago",
+    email: "gestor.trafego@micheleto.company",
+    role: "channel-manager",
+    roleLabel: "Gestor de Tráfego Pago",
+    brands: ["*"],
+    channels: ["meta-ads"],
+    holdingId: DEFAULT_HOLDING.id,
+    holdingName: DEFAULT_HOLDING.name,
+    accessLevel: "viewer",
+    mode: "presentation",
+  },
+  {
+    id: "gestor-revops",
+    name: "Gestor de RevOps",
+    email: "gestor.revops@micheleto.company",
+    role: "channel-manager",
+    roleLabel: "Gestor de RevOps",
+    brands: ["*"],
+    channels: ["revops"],
+    holdingId: DEFAULT_HOLDING.id,
+    holdingName: DEFAULT_HOLDING.name,
+    accessLevel: "viewer",
+    mode: "presentation",
+  },
+  {
+    id: "producao-midias",
+    name: "Produção de Mídias",
+    email: "producao.midias@micheleto.company",
+    role: "channel-coordinator",
+    roleLabel: "Produção de Mídias",
+    brands: ["*"],
+    channels: MEDIA_CHANNELS,
+    holdingId: DEFAULT_HOLDING.id,
+    holdingName: DEFAULT_HOLDING.name,
+    accessLevel: "production",
+    mode: "presentation",
+  },
+  {
+    id: "exportacao-midias",
+    name: "Exportação de Mídias",
+    email: "exportacao.midias@micheleto.company",
+    role: "channel-manager",
+    roleLabel: "Gestor de Mídias",
+    brands: ["*"],
+    channels: MEDIA_CHANNELS,
+    holdingId: DEFAULT_HOLDING.id,
+    holdingName: DEFAULT_HOLDING.name,
+    accessLevel: "exporter",
+    mode: "presentation",
+  },
 ];
 
-export function hasFullAccess(user: CorporateUser | null): boolean {
-  return Boolean(user) && (FULL_ACCESS_ROLES.includes(user!.role) || user!.channels?.includes("*"));
+export function normalizeUser(user: CorporateUser): CorporateUser {
+  const accessLevel: AccessLevel =
+    user.accessLevel ??
+    (user.role === "owner"
+      ? "admin"
+      : ["ceo", "vp-marketing", "marketing-director"].includes(user.role)
+        ? "co-admin"
+        : "viewer");
+  return {
+    ...user,
+    holdingId: user.holdingId || DEFAULT_HOLDING.id,
+    holdingName: user.holdingName || DEFAULT_HOLDING.name,
+    accessLevel,
+    active: user.active !== false,
+    brands: user.brands?.length ? user.brands : ["*"],
+    channels: user.channels?.length ? user.channels : ["*"],
+  };
 }
-/** Gestor/coordenador de canal vê só o canal dele, em todas as empresas. */
+export function hasFullAccess(user: CorporateUser | null): boolean {
+  return (
+    Boolean(user) &&
+    user!.active !== false &&
+    (FULL_ACCESS_ROLES.includes(user!.role) || user!.channels?.includes("*"))
+  );
+}
+export const canManageAccounts = (user: CorporateUser | null) =>
+  Boolean(user) &&
+  user!.active !== false &&
+  ["admin", "co-admin"].includes(normalizeUser(user!).accessLevel);
+export const canExport = (user: CorporateUser | null) =>
+  Boolean(user) &&
+  user!.active !== false &&
+  ["admin", "co-admin", "exporter"].includes(normalizeUser(user!).accessLevel);
+export const canEditData = (user: CorporateUser | null) => canManageAccounts(user);
+export const canUseReports = (user: CorporateUser | null) =>
+  Boolean(user) && normalizeUser(user!).accessLevel !== "production";
+export const canUseAssistant = (user: CorporateUser | null) =>
+  Boolean(user) && normalizeUser(user!).accessLevel !== "production";
+export function canCreateAccessLevel(actor: CorporateUser | null, level: AccessLevel): boolean {
+  if (!canManageAccounts(actor)) return false;
+  if (normalizeUser(actor!).accessLevel === "admin") return true;
+  return !["admin", "co-admin"].includes(level);
+}
+/** Gestor/coordenador de canal vê só o canal dele, nas empresas liberadas. */
 export function canViewSection(user: CorporateUser | null, sectionId: string): boolean {
-  if (!user) return false;
+  if (!user || user.active === false) return false;
   if (hasFullAccess(user)) return true;
+  if (user.channels?.includes("midias") && MEDIA_CHANNELS.includes(sectionId)) return true;
   return user.channels?.includes(sectionId) ?? false;
 }
 export function permissionLabel(user: CorporateUser): string {
-  return hasFullAccess(user) ? "Visão total" : `Só ${user.channels.join(", ")} · todas as empresas`;
+  const u = normalizeUser(user);
+  const scope =
+    hasFullAccess(u) && u.brands.includes("*")
+      ? "Visão total"
+      : `${u.channels.includes("*") ? "Todos os canais" : `Só ${u.channels.join(", ")}`} · ${u.brands.includes("*") ? "todas as empresas" : `empresas: ${u.brands.join(", ")}`}`;
+  return `${ACCESS_LEVEL_LABELS[u.accessLevel]} · ${scope}`;
 }
-
 export function canViewBrand(user: CorporateUser | null, brand: string): boolean {
-  return Boolean(user) && (user!.brands.includes("*") || user!.brands.includes(brand));
+  return (
+    Boolean(user) &&
+    user!.active !== false &&
+    (user!.brands.includes("*") || user!.brands.includes(brand))
+  );
+}
+/** Mapeia seção do painel para canal da taxonomia de Growth (relatórios). */
+export const SECTION_TO_GROWTH_CHANNEL: Record<string, string> = {
+  facebook: "sociais",
+  instagram: "sociais",
+  linkedin: "sociais",
+  tiktok: "sociais",
+  "site-seo": "seo",
+  "meta-ads": "paga",
+  email: "email",
+  "email-marketing": "email",
+  eventos: "eventos",
+  pr: "pr",
+  endomarketing: "endomarketing",
+  parcerias: "parcerias",
+  revops: "revops",
+};
+export function canViewGrowthChannel(user: CorporateUser | null, channelId: string): boolean {
+  if (!user || user.active === false) return false;
+  if (hasFullAccess(user)) return true;
+  return user.channels.some(
+    (c) =>
+      c === channelId ||
+      SECTION_TO_GROWTH_CHANNEL[c] === channelId ||
+      (c === "midias" && channelId === "sociais"),
+  );
+}
+export interface AccountInput {
+  name: string;
+  email: string;
+  role: CorporateRole;
+  accessLevel: AccessLevel;
+  brands: string[];
+  channels: string[];
+}
+export function validateAccountInput(
+  input: AccountInput,
+  existing: CorporateUser[],
+  actor: CorporateUser,
+): string | null {
+  if (!canManageAccounts(actor)) return "Só administrador ou coadministrador cria contas.";
+  if (!canCreateAccessLevel(actor, input.accessLevel))
+    return "Coadministrador não cria administrador nem coadministrador.";
+  if (input.name.trim().length < 2) return "Informe o nome da pessoa.";
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(input.email.trim())) return "Informe um e-mail válido.";
+  if (
+    existing.some(
+      (u) =>
+        u.holdingId === actor.holdingId &&
+        u.email.toLowerCase() === input.email.trim().toLowerCase(),
+    )
+  )
+    return "Já existe conta com este e-mail nesta holding.";
+  if (!input.brands.length) return "Escolha pelo menos uma empresa ou todas.";
+  if (!input.channels.length) return "Escolha pelo menos um canal ou todos.";
+  return null;
+}
+export function buildAccount(
+  input: AccountInput,
+  actor: CorporateUser,
+  id = `conta-${Date.now()}`,
+): CorporateUser {
+  return normalizeUser({
+    id,
+    name: input.name.trim(),
+    email: input.email.trim().toLowerCase(),
+    role: input.role,
+    roleLabel: ROLE_LABELS[input.role],
+    holdingId: actor.holdingId,
+    holdingName: actor.holdingName,
+    accessLevel: input.accessLevel,
+    active: true,
+    brands: input.brands,
+    channels: input.channels,
+    mode: actor.mode,
+  });
+}
+export const ACCOUNTS_KEY = "sinal-corporate-accounts";
+export function parseAccounts(raw: string | null): CorporateUser[] {
+  if (!raw) return [];
+  try {
+    const list = JSON.parse(raw);
+    return Array.isArray(list)
+      ? list
+          .filter((u) => u?.id && u?.email && u?.role)
+          .map((u) => normalizeUser({ ...u, mode: "presentation" }))
+      : [];
+  } catch {
+    return [];
+  }
 }
 
-export interface StoredSession { user: CorporateUser; expiresAt: number }
+export interface StoredSession {
+  user: CorporateUser;
+  expiresAt: number;
+}
 export const SESSION_KEY = "sinal-corporate-session";
 export const SESSION_TTL_MS = 8 * 60 * 60 * 1000;
 
@@ -77,6 +442,8 @@ export function parseSession(raw: string | null, now = Date.now()): CorporateUse
   try {
     const data = JSON.parse(raw) as StoredSession;
     if (!data.user?.id || !data.user?.role || data.expiresAt <= now) return null;
-    return data.user;
-  } catch { return null; }
+    return normalizeUser(data.user);
+  } catch {
+    return null;
+  }
 }

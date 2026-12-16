@@ -25,6 +25,36 @@ export function verifyPassword(password, stored) {
   } catch { return false; }
 }
 
+export const ACCESS_LEVELS = {
+  admin: "Administrador", "co-admin": "Coadministrador", exporter: "Exportação",
+  viewer: "Visualizador", production: "Produção · só ver números",
+};
+export const KNOWN_CHANNELS = ["*","midias","revops","site-seo","meta-ads","facebook","instagram","linkedin","tiktok","eventos","pr","endomarketing","parcerias","email"];
+export function defaultAccessLevel(role) {
+  if (role === "owner") return "admin";
+  if (["ceo","vp-marketing","marketing-director"].includes(role)) return "co-admin";
+  return "viewer";
+}
+export function normalizeCorporateUser(u) {
+  return {
+    ...u,
+    holdingId: String(u.holdingId || "micheleto-company"),
+    holdingName: String(u.holdingName || "Micheleto Company"),
+    accessLevel: ACCESS_LEVELS[u.accessLevel] ? u.accessLevel : defaultAccessLevel(u.role),
+    active: u.active !== false,
+    brands: Array.isArray(u.brands) && u.brands.length ? u.brands.map(String) : ["*"],
+    channels: Array.isArray(u.channels) && u.channels.length ? u.channels.map(String) : ["*"],
+  };
+}
+export const canManageAccounts = (u) => Boolean(u) && u.active !== false && ["admin","co-admin"].includes(normalizeCorporateUser(u).accessLevel);
+export const canExport = (u) => Boolean(u) && u.active !== false && ["admin","co-admin","exporter"].includes(normalizeCorporateUser(u).accessLevel);
+export const canEditData = (u) => canManageAccounts(u);
+export function canCreateAccessLevel(actor, level) {
+  if (!canManageAccounts(actor)) return false;
+  if (normalizeCorporateUser(actor).accessLevel === "admin") return Boolean(ACCESS_LEVELS[level]);
+  return ["exporter","viewer","production"].includes(level);
+}
+
 /** Usuários só via ambiente: CORPORATE_USERS_JSON, nunca senha no código. */
 export function parseCorporateUsers(raw) {
   if (!raw) return [];
@@ -32,23 +62,23 @@ export function parseCorporateUsers(raw) {
     const list = JSON.parse(raw);
     if (!Array.isArray(list)) return [];
     return list.filter((u) => u?.id && u?.name && u?.email && u?.passwordHash && CORPORATE_ROLES[u.role])
-      .map((u) => ({
+      .map((u) => normalizeCorporateUser({
         id: String(u.id), name: String(u.name), email: String(u.email).toLowerCase(),
         role: u.role, roleLabel: CORPORATE_ROLES[u.role],
-        brands: Array.isArray(u.brands) && u.brands.length ? u.brands.map(String) : ["*"],
-        channels: Array.isArray(u.channels) && u.channels.length ? u.channels.map(String) : ["*"],
+        holdingId: u.holdingId, holdingName: u.holdingName, accessLevel: u.accessLevel, active: u.active,
+        brands: u.brands, channels: u.channels,
         passwordHash: String(u.passwordHash),
       }));
   } catch { return []; }
 }
 
-export const publicUser = (u) => ({ id: u.id, name: u.name, email: u.email, role: u.role, roleLabel: u.roleLabel, brands: u.brands, channels: u.channels });
+export const publicUser = (u) => { const n = normalizeCorporateUser(u); return { id: n.id, name: n.name, email: n.email, role: n.role, roleLabel: n.roleLabel || CORPORATE_ROLES[n.role], holdingId: n.holdingId, holdingName: n.holdingName, accessLevel: n.accessLevel, active: n.active, brands: n.brands, channels: n.channels }; };
 
 export function authenticateCorporateUser(users, email, password) {
   const user = users.find((u) => safeEqual(u.email, String(email || "").toLowerCase().trim()));
   // Verifica mesmo sem usuário para não vazar quem existe pelo tempo de resposta.
   const ok = verifyPassword(password || "", user?.passwordHash || DUMMY_HASH);
-  return user && ok ? user : null;
+  return user && ok && user.active !== false ? normalizeCorporateUser(user) : null;
 }
 const DUMMY_HASH = hashPassword(randomBytes(24).toString("base64url"));
 
@@ -89,4 +119,38 @@ export function canViewChannel(user, sectionId) {
   if (!user) return false;
   if (FULL_ACCESS_ROLES.includes(user.role) || user.channels?.includes("*")) return true;
   return user.channels?.includes(sectionId) ?? false;
+}
+
+const slugify = (v) => String(v || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+export function validateAccountInput(input, { actor = null, existing = [], knownBrands = [] } = {}) {
+  const email = String(input?.email || "").trim().toLowerCase();
+  if (String(input?.name || "").trim().length < 2) return "name_required";
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return "email_invalid";
+  if (!CORPORATE_ROLES[input?.role]) return "role_invalid";
+  if (!ACCESS_LEVELS[input?.accessLevel]) return "access_level_invalid";
+  if (actor && !canCreateAccessLevel(actor, input.accessLevel)) return "forbidden_access_level";
+  const brands = Array.isArray(input.brands) ? input.brands.map(String) : [];
+  const channels = Array.isArray(input.channels) ? input.channels.map(String) : [];
+  if (!brands.length || brands.some((b) => b !== "*" && knownBrands.length && !knownBrands.includes(b))) return "brands_invalid";
+  if (!channels.length || channels.some((c) => !KNOWN_CHANNELS.includes(c))) return "channels_invalid";
+  const holdingId = actor ? normalizeCorporateUser(actor).holdingId : slugify(input.holdingName);
+  if (existing.some((u) => normalizeCorporateUser(u).holdingId === holdingId && u.email.toLowerCase() === email)) return "email_already_exists";
+  return null;
+}
+export function buildCorporateAccount(input, { actor = null, holdingName = null } = {}) {
+  const holding = actor ? normalizeCorporateUser(actor) : null;
+  const name = String(holdingName || input.holdingName || holding?.holdingName || "Micheleto Company").trim();
+  return normalizeCorporateUser({
+    id: `conta-${randomBytes(9).toString("base64url")}`,
+    name: String(input.name).trim(),
+    email: String(input.email).trim().toLowerCase(),
+    role: input.role, roleLabel: CORPORATE_ROLES[input.role],
+    holdingId: holding?.holdingId || slugify(name) || "holding",
+    holdingName: holding?.holdingName || name,
+    accessLevel: input.accessLevel, active: true,
+    brands: input.brands, channels: input.channels,
+    passwordHash: hashPassword(input.password),
+    createdAt: new Date().toISOString(),
+    createdBy: actor?.id || "bootstrap",
+  });
 }

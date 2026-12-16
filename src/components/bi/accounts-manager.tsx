@@ -1,0 +1,411 @@
+import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { ShieldCheck, UserPlus, Users } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Badge } from "@/components/ui/badge";
+import { BRANDS } from "@/lib/bi/brands";
+import { SECTIONS } from "@/lib/bi/sections.meta";
+import {
+  ACCESS_LEVEL_DESCRIPTIONS,
+  ACCESS_LEVEL_LABELS,
+  ACCOUNTS_KEY,
+  PRESENTATION_USERS,
+  ROLE_LABELS,
+  buildAccount,
+  canCreateAccessLevel,
+  canManageAccounts,
+  normalizeUser,
+  parseAccounts,
+  permissionLabel,
+  validateAccountInput,
+  type AccessLevel,
+  type CorporateRole,
+  type CorporateUser,
+} from "@/lib/bi/auth";
+import { useAuth, SINAL_API_URL } from "./auth-state";
+import { PageHeader, Panel } from "./panel";
+
+const CHANNEL_OPTIONS = [
+  { id: "*", label: "Todos os canais" },
+  { id: "midias", label: "Mídias · Facebook, Instagram, LinkedIn e TikTok" },
+  ...SECTIONS.map((s) => ({ id: s.id, label: s.title })),
+  { id: "email", label: "E-mail Marketing" },
+];
+const LEVELS = Object.keys(ACCESS_LEVEL_LABELS) as AccessLevel[];
+const ROLES = Object.keys(ROLE_LABELS) as CorporateRole[];
+
+function toggle(list: string[], value: string): string[] {
+  if (value === "*") return list.includes("*") ? [] : ["*"];
+  const withoutAll = list.filter((v) => v !== "*");
+  return withoutAll.includes(value)
+    ? withoutAll.filter((v) => v !== value)
+    : [...withoutAll, value];
+}
+
+export function AccountsManager() {
+  const { user } = useAuth();
+  const [localAccounts, setLocalAccounts] = useState<CorporateUser[]>([]);
+  const [apiAccounts, setApiAccounts] = useState<CorporateUser[] | null>(null);
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [role, setRole] = useState<CorporateRole>("channel-manager");
+  const [accessLevel, setAccessLevel] = useState<AccessLevel>("production");
+  const [brands, setBrands] = useState<string[]>(["*"]);
+  const [channels, setChannels] = useState<string[]>(["midias"]);
+  const [tempPassword, setTempPassword] = useState("");
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    setLocalAccounts(parseAccounts(localStorage.getItem(ACCOUNTS_KEY)));
+  }, []);
+  useEffect(() => {
+    if (!user || user.mode !== "api" || !SINAL_API_URL) return;
+    fetch(`${SINAL_API_URL}/api/accounts`, { credentials: "include" })
+      .then(async (r) => {
+        const d = await r.json().catch(() => ({}));
+        if (r.ok && Array.isArray(d.accounts))
+          setApiAccounts(
+            d.accounts.map((u: CorporateUser) => normalizeUser({ ...u, mode: "api" })),
+          );
+      })
+      .catch(() => {});
+  }, [user]);
+
+  const accounts = useMemo(() => {
+    if (!user) return [];
+    if (apiAccounts) return apiAccounts;
+    const seed = PRESENTATION_USERS.filter((u) => u.holdingId === user.holdingId);
+    const mine = localAccounts.filter((u) => u.holdingId === user.holdingId);
+    const byEmail = new Map([...seed, ...mine].map((u) => [u.email, u]));
+    return [...byEmail.values()];
+  }, [apiAccounts, localAccounts, user]);
+
+  if (!user) return null;
+  if (!canManageAccounts(user)) {
+    return (
+      <div className="mx-auto max-w-xl p-6">
+        <div className="rounded-2xl border bg-card p-6 text-center">
+          <h1 className="text-xl font-semibold">Sem acesso à gestão de contas</h1>
+          <p className="mt-2 text-sm text-muted-foreground">
+            Só administrador ou coadministrador da {user.holdingName} cria contas. Seu acesso:{" "}
+            {permissionLabel(user)}.
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  const preset = (level: AccessLevel, ch: string[], r: CorporateRole) => {
+    setAccessLevel(level);
+    setChannels(ch);
+    setRole(r);
+    setBrands(["*"]);
+    setError("");
+    setMessage("");
+  };
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    setError("");
+    setMessage("");
+    const input = { name, email, role, accessLevel, brands, channels };
+    const invalid = validateAccountInput(input, accounts, user!);
+    if (invalid) {
+      setError(invalid);
+      return;
+    }
+    if (user!.mode === "api" && SINAL_API_URL) {
+      if (tempPassword.length < 12) {
+        setError(
+          "Senha temporária precisa ter pelo menos 12 caracteres. Entregue por canal seguro, nunca pelo chat.",
+        );
+        return;
+      }
+      try {
+        const res = await fetch(`${SINAL_API_URL}/api/accounts`, {
+          method: "POST",
+          credentials: "include",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ ...input, password: tempPassword }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.account) throw new Error(data.error || "falha");
+        setApiAccounts((prev) => [
+          ...(prev ?? accounts),
+          normalizeUser({ ...data.account, mode: "api" }),
+        ]);
+        setTempPassword("");
+        setMessage(
+          `Conta criada na ${user!.holdingName}: ${data.account.name} · ${ACCESS_LEVEL_LABELS[accessLevel]}.`,
+        );
+      } catch {
+        setError("Não foi possível criar a conta no back-end. Confira os dados e tente de novo.");
+      }
+      return;
+    }
+    const account = buildAccount(input, user!);
+    const next = [...localAccounts.filter((u) => u.email !== account.email), account];
+    localStorage.setItem(ACCOUNTS_KEY, JSON.stringify(next));
+    setLocalAccounts(next);
+    setMessage(
+      `Conta criada na ${user!.holdingName}: ${account.name} · ${ACCESS_LEVEL_LABELS[accessLevel]}. Ela já aparece na tela de login deste aparelho. Senha real é definida no back-end, sem ficar no navegador.`,
+    );
+    setName("");
+    setEmail("");
+  }
+
+  async function toggleActive(account: CorporateUser) {
+    if (account.id === user!.id) {
+      setError("Você não pode desativar a própria conta.");
+      return;
+    }
+    if (user!.mode === "api" && SINAL_API_URL) {
+      const res = await fetch(`${SINAL_API_URL}/api/accounts/${encodeURIComponent(account.id)}`, {
+        method: "PATCH",
+        credentials: "include",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ active: account.active === false }),
+      }).catch(() => null);
+      if (!res?.ok) {
+        setError("Não foi possível alterar a conta no back-end.");
+        return;
+      }
+      const data = await res.json().catch(() => ({}));
+      if (data.account)
+        setApiAccounts((prev) =>
+          (prev ?? accounts).map((u) =>
+            u.id === account.id ? normalizeUser({ ...data.account, mode: "api" }) : u,
+          ),
+        );
+      return;
+    }
+    const exists = localAccounts.some((u) => u.id === account.id);
+    const updated = { ...account, active: account.active === false };
+    const next = exists
+      ? localAccounts.map((u) => (u.id === account.id ? updated : u))
+      : [...localAccounts, updated];
+    localStorage.setItem(ACCOUNTS_KEY, JSON.stringify(next));
+    setLocalAccounts(next);
+  }
+
+  const checkGroup = (
+    label: string,
+    options: { id: string; label: string }[],
+    values: string[],
+    set: (v: string[]) => void,
+  ) => (
+    <fieldset className="grid gap-2">
+      <legend className="text-sm font-medium">{label}</legend>
+      <div className="flex flex-wrap gap-2">
+        {options.map((o) => {
+          const active = values.includes(o.id);
+          return (
+            <button
+              key={o.id}
+              type="button"
+              aria-pressed={active}
+              onClick={() => set(toggle(values, o.id))}
+              className={`rounded-full border px-3 py-1.5 text-xs font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${active ? "border-primary bg-primary text-primary-foreground" : "hover:border-primary"}`}
+            >
+              {o.label}
+            </button>
+          );
+        })}
+      </div>
+    </fieldset>
+  );
+
+  return (
+    <div className="mx-auto max-w-[1200px] space-y-6 p-4 md:p-6">
+      <PageHeader
+        eyebrow={`${user.holdingName} · Contas`}
+        title="Contas e permissões"
+        description="Administrador e coadministrador criam contas ligadas à holding. Cargo diz quem a pessoa é. Nível de acesso diz o que ela pode fazer. Empresa e canal dizem o que ela pode ver."
+        actions={
+          <Badge variant="success">{ACCESS_LEVEL_LABELS[normalizeUser(user).accessLevel]}</Badge>
+        }
+      />
+
+      <div className="flex flex-wrap gap-2" aria-label="Modelos rápidos de conta">
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={() => preset("production", ["midias"], "channel-coordinator")}
+        >
+          Produção · só ver mídias
+        </Button>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={() => preset("exporter", ["midias"], "channel-manager")}
+        >
+          Exportação · só mídias
+        </Button>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={() => preset("viewer", ["email"], "channel-coordinator")}
+        >
+          Visualizador · só e-mail marketing
+        </Button>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          disabled={!canCreateAccessLevel(user, "co-admin")}
+          onClick={() => preset("co-admin", ["*"], "marketing-director")}
+        >
+          Coadministrador · visão total
+        </Button>
+      </div>
+
+      <div className="grid gap-6 lg:grid-cols-[1fr_1.1fr]">
+        <Panel title="Criar conta" subtitle={`Nova conta nasce ligada à ${user.holdingName}.`}>
+          <form onSubmit={submit} className="grid gap-4">
+            <div className="grid gap-3 sm:grid-cols-2">
+              <label className="grid gap-1.5 text-sm font-medium">
+                Nome
+                <Input
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  placeholder="Nome da pessoa"
+                  autoComplete="name"
+                />
+              </label>
+              <label className="grid gap-1.5 text-sm font-medium">
+                E-mail
+                <Input
+                  type="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="nome@empresa.com"
+                  autoComplete="email"
+                />
+              </label>
+              <label className="grid gap-1.5 text-sm font-medium">
+                Cargo
+                <select
+                  value={role}
+                  onChange={(e) => setRole(e.target.value as CorporateRole)}
+                  className="h-10 rounded-md border bg-card px-3 text-sm"
+                >
+                  {ROLES.map((r) => (
+                    <option key={r} value={r}>
+                      {ROLE_LABELS[r]}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="grid gap-1.5 text-sm font-medium">
+                Nível de acesso
+                <select
+                  value={accessLevel}
+                  onChange={(e) => setAccessLevel(e.target.value as AccessLevel)}
+                  className="h-10 rounded-md border bg-card px-3 text-sm"
+                >
+                  {LEVELS.map((l) => (
+                    <option key={l} value={l} disabled={!canCreateAccessLevel(user, l)}>
+                      {ACCESS_LEVEL_LABELS[l]}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+            <p className="flex gap-2 rounded-lg bg-primary/5 p-3 text-sm text-muted-foreground">
+              <ShieldCheck className="h-4 w-4 shrink-0 text-primary" />
+              {ACCESS_LEVEL_DESCRIPTIONS[accessLevel]}
+            </p>
+            {checkGroup(
+              "Empresas que pode ver",
+              [
+                { id: "*", label: "Todas as empresas" },
+                ...BRANDS.map((b) => ({ id: b.id, label: b.name })),
+              ],
+              brands,
+              setBrands,
+            )}
+            {checkGroup("Canais que pode ver", CHANNEL_OPTIONS, channels, setChannels)}
+            {user.mode === "api" && (
+              <label className="grid gap-1.5 text-sm font-medium">
+                Senha temporária (mínimo 12 caracteres)
+                <Input
+                  type="password"
+                  value={tempPassword}
+                  onChange={(e) => setTempPassword(e.target.value)}
+                  autoComplete="new-password"
+                  placeholder="Entregar por canal seguro"
+                />
+              </label>
+            )}
+            {error && (
+              <p role="alert" className="rounded-lg bg-destructive/10 p-3 text-sm text-destructive">
+                {error}
+              </p>
+            )}
+            {message && (
+              <p role="status" className="rounded-lg bg-primary/10 p-3 text-sm">
+                {message}
+              </p>
+            )}
+            <Button type="submit" className="w-full sm:w-auto">
+              <UserPlus /> Criar conta na holding
+            </Button>
+            {user.mode !== "api" && (
+              <p className="text-xs text-muted-foreground">
+                Acesso de apresentação: a conta criada fica neste aparelho para demonstrar
+                permissões. Em produção, o back-end guarda só o hash da senha e valida cada acesso
+                no servidor.
+              </p>
+            )}
+          </form>
+        </Panel>
+
+        <Panel
+          title="Contas da holding"
+          subtitle={`${accounts.length} conta(s) · ${user.holdingName}`}
+        >
+          <div className="grid gap-3">
+            {accounts.map((account) => {
+              const u = normalizeUser(account);
+              return (
+                <article key={u.id} className="rounded-xl border bg-card p-4">
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <h3 className="flex items-center gap-2 font-medium">
+                        <Users className="h-4 w-4 text-primary" />
+                        {u.name}
+                      </h3>
+                      <p className="mt-1 break-all text-xs text-muted-foreground">
+                        {u.email} · {u.roleLabel}
+                      </p>
+                      <p className="mt-2 text-sm text-muted-foreground">{permissionLabel(u)}</p>
+                    </div>
+                    <div className="grid justify-items-end gap-2">
+                      <Badge variant={u.active === false ? "warning" : "success"}>
+                        {u.active === false ? "Desativada" : ACCESS_LEVEL_LABELS[u.accessLevel]}
+                      </Badge>
+                      {u.id !== user.id && (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={() => void toggleActive(u)}
+                        >
+                          {u.active === false ? "Reativar" : "Desativar"}
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        </Panel>
+      </div>
+    </div>
+  );
+}

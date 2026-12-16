@@ -23,6 +23,14 @@ import {
 import { METRICS, PILLARS, VIEWS } from "@/lib/bi/growth-taxonomy";
 import { formatValue } from "@/lib/bi/format";
 import { cn } from "@/lib/utils";
+import { useAuth } from "@/components/bi/auth-state";
+import {
+  canEditData,
+  canExport,
+  canUseReports,
+  canViewBrand,
+  canViewGrowthChannel,
+} from "@/lib/bi/auth";
 
 type GrowthView = (typeof VIEWS)[number]["id"];
 
@@ -47,6 +55,7 @@ export const Route = createFileRoute("/growth/$view")({
 
 function GrowthPage() {
   const { view } = Route.useParams();
+  const { user } = useAuth();
   const { dataset, channels } = useGrowth();
   const current = VIEWS.find((item) => item.id === view) ?? VIEWS[0];
 
@@ -78,7 +87,25 @@ function GrowthPage() {
         ))}
       </nav>
 
-      {view === "catalogo" ? (
+      {view === "importar" && !canEditData(user) ? (
+        <Panel
+          title="Sem acesso à importação"
+          subtitle="Produção e visualizador só veem números. Importar dados é do administrador ou coadministrador."
+        >
+          <p className="text-sm text-muted-foreground">
+            Peça ao administrador da holding se precisar importar.
+          </p>
+        </Panel>
+      ) : view === "relatorios" && !canUseReports(user) ? (
+        <Panel
+          title="Sem acesso a relatórios"
+          subtitle="Produção só vê números do canal liberado, sem exportar e sem mexer."
+        >
+          <p className="text-sm text-muted-foreground">
+            Quem exporta é administrador, coadministrador ou conta de exportação.
+          </p>
+        </Panel>
+      ) : view === "catalogo" ? (
         <GrowthCatalog />
       ) : view === "importar" ? (
         <GrowthImport />
@@ -348,9 +375,17 @@ function ReportsView({
   const [pillarId, setPillarId] = useState("todos");
   const [metricId, setMetricId] = useState("todas");
   const [query, setQuery] = useState("");
+  const { user } = useAuth();
+  const scopedFacts = useMemo(
+    () =>
+      dataset.facts.filter(
+        (f) => canViewBrand(user, f.brandId) && canViewGrowthChannel(user, f.channelId),
+      ),
+    [dataset.facts, user],
+  );
   const filtered = useMemo(
-    () => filterReportFacts(dataset.facts, { brandId, channelId, pillarId, metricId, query }),
-    [brandId, channelId, dataset.facts, metricId, pillarId, query],
+    () => filterReportFacts(scopedFacts, { brandId, channelId, pillarId, metricId, query }),
+    [brandId, channelId, scopedFacts, metricId, pillarId, query],
   );
   const metricOptions = METRICS.filter(
     (metric) => pillarId === "todos" || metric.pillar === pillarId,
@@ -373,7 +408,7 @@ function ReportsView({
   return (
     <Panel
       title="Relatório de Growth"
-      subtitle={`${filtered.length} de ${dataset.facts.length} registros · ${
+      subtitle={`${filtered.length} de ${scopedFacts.length} registros do seu escopo · ${
         dataset.mode === "sample" ? "demonstração identificada" : "importação da sessão"
       }`}
     >
@@ -551,9 +586,15 @@ function ReportsView({
         )}
 
         <div className="flex flex-wrap gap-2">
-          <Button onClick={exportCsv} disabled={!filtered.length}>
-            <Download /> Exportar CSV filtrado
-          </Button>
+          {canExport(user) ? (
+            <Button onClick={exportCsv} disabled={!filtered.length}>
+              <Download /> Exportar CSV filtrado
+            </Button>
+          ) : (
+            <p className="rounded-lg bg-muted px-3 py-2 text-sm text-muted-foreground">
+              Visualizador vê o relatório, mas não exporta.
+            </p>
+          )}
           <Button variant="outline" onClick={clearFilters}>
             Limpar filtros
           </Button>

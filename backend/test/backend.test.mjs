@@ -215,3 +215,62 @@ test("login corporativo individual com papéis, sessão e logout", async () => {
     assert.equal(res.status, 503);
   });
 });
+
+test("contas da holding: admin cria produção/exportação, coadmin não cria admin", async () => {
+  const config = makeConfig({ SESSION_SECRET: "segredo-de-sessao-teste-123456" });
+  await withServer(config, fetch, async (base, store) => {
+    const post = (path, body, cookie) => fetch(`${base}${path}`, { method: "POST", headers: { "content-type": "application/json", ...(cookie ? { cookie } : {}) }, body: JSON.stringify(body) });
+    const holding = await post("/auth/holding", { holdingName: "Micheleto Company", name: "Guilherme Micheleto", email: "guilherme@empresa.com", password: "senha-admin-forte-123", role: "owner" });
+    assert.equal(holding.status, 201);
+    const adminData = await holding.json();
+    assert.equal(adminData.user.accessLevel, "admin");
+    assert.equal(adminData.user.holdingId, "micheleto-company");
+    assert.ok(!JSON.stringify(adminData).includes("passwordHash"));
+    const adminCookie = holding.headers.get("set-cookie").split(";")[0];
+
+    const again = await post("/auth/holding", { holdingName: "Outra", name: "Outro", email: "outro@empresa.com", password: "senha-admin-forte-123" });
+    assert.equal(again.status, 409);
+
+    const production = await post("/api/accounts", { name: "Ana Produção", email: "ana@empresa.com", password: "senha-producao-123", role: "channel-coordinator", accessLevel: "production", brands: ["*"], channels: ["midias"] }, adminCookie);
+    assert.equal(production.status, 201);
+    const prod = (await production.json()).account;
+    assert.equal(prod.accessLevel, "production");
+    assert.equal(prod.holdingId, "micheleto-company");
+
+    const exporter = await post("/api/accounts", { name: "Bia Exporta", email: "bia@empresa.com", password: "senha-exporta-1234", role: "channel-manager", accessLevel: "exporter", brands: ["sinal"], channels: ["midias"] }, adminCookie);
+    assert.equal(exporter.status, 201);
+
+    const coAdmin = await post("/api/accounts", { name: "Diretor", email: "diretor@empresa.com", password: "senha-diretor-1234", role: "marketing-director", accessLevel: "co-admin", brands: ["*"], channels: ["*"] }, adminCookie);
+    assert.equal(coAdmin.status, 201);
+    const coLogin = await post("/auth/login", { email: "diretor@empresa.com", password: "senha-diretor-1234" });
+    assert.equal(coLogin.status, 200);
+    const coCookie = coLogin.headers.get("set-cookie").split(";")[0];
+    const forbidden = await post("/api/accounts", { name: "Novo Admin", email: "novo@empresa.com", password: "senha-novo-admin-12", role: "ceo", accessLevel: "admin", brands: ["*"], channels: ["*"] }, coCookie);
+    assert.equal(forbidden.status, 403);
+    const viewerByCo = await post("/api/accounts", { name: "Vê Email", email: "ve@empresa.com", password: "senha-visualiza-12", role: "channel-coordinator", accessLevel: "viewer", brands: ["sinal"], channels: ["email"] }, coCookie);
+    assert.equal(viewerByCo.status, 201);
+
+    const prodLogin = await post("/auth/login", { email: "ana@empresa.com", password: "senha-producao-123" });
+    assert.equal(prodLogin.status, 200);
+    const prodCookie = prodLogin.headers.get("set-cookie").split(";")[0];
+    const listForbidden = await fetch(`${base}/api/accounts`, { headers: { cookie: prodCookie } });
+    assert.equal(listForbidden.status, 403);
+
+    const list = await fetch(`${base}/api/accounts`, { headers: { cookie: adminCookie } });
+    assert.equal(list.status, 200);
+    const accounts = (await list.json()).accounts;
+    assert.equal(accounts.length, 5);
+    assert.ok(accounts.every((a) => a.holdingId === "micheleto-company" && !("passwordHash" in a)));
+
+    const deactivate = await fetch(`${base}/api/accounts/${prod.id}`, { method: "PATCH", headers: { "content-type": "application/json", cookie: adminCookie }, body: JSON.stringify({ active: false }) });
+    assert.equal(deactivate.status, 200);
+    const prodLoginOff = await post("/auth/login", { email: "ana@empresa.com", password: "senha-producao-123" });
+    assert.equal(prodLoginOff.status, 401);
+
+    const { readFileSync } = await import("node:fs");
+    const raw = readFileSync(join(config.dataDir, "accounts.json"), "utf8");
+    assert.ok(!raw.includes("senha-producao-123"));
+    assert.ok(raw.includes("scrypt$"));
+    assert.ok(store.loadAccounts().length >= 5);
+  });
+});

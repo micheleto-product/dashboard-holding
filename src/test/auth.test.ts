@@ -28,15 +28,103 @@ describe("permissões por canal", () => {
     const { canViewSection, hasFullAccess } = await import("@/lib/bi/auth");
     const gestor = PRESENTATION_USERS.find((u) => u.id === "gestor-midias")!;
     expect(hasFullAccess(gestor)).toBe(false);
-    for (const s of ["facebook", "instagram", "linkedin", "tiktok"]) expect(canViewSection(gestor, s)).toBe(true);
-    for (const s of ["site-seo", "meta-ads", "revops", "eventos"]) expect(canViewSection(gestor, s)).toBe(false);
+    for (const s of ["facebook", "instagram", "linkedin", "tiktok"])
+      expect(canViewSection(gestor, s)).toBe(true);
+    for (const s of ["site-seo", "meta-ads", "revops", "eventos"])
+      expect(canViewSection(gestor, s)).toBe(false);
     expect(gestor.brands).toEqual(["*"]);
   });
   it("diretor de marketing e CEO veem tudo", async () => {
     const { canViewSection } = await import("@/lib/bi/auth");
     for (const id of ["diretor-marketing", "ceo", "guilherme-owner"]) {
       const u = PRESENTATION_USERS.find((x) => x.id === id)!;
-      for (const s of ["facebook", "site-seo", "meta-ads", "revops"]) expect(canViewSection(u, s)).toBe(true);
+      for (const s of ["facebook", "site-seo", "meta-ads", "revops"])
+        expect(canViewSection(u, s)).toBe(true);
     }
+  });
+});
+
+describe("contas ligadas à holding e níveis de acesso", () => {
+  it("administrador cria produção só mídias, sem exportar nem mexer", async () => {
+    const {
+      buildAccount,
+      canEditData,
+      canExport,
+      canManageAccounts,
+      canUseReports,
+      validateAccountInput,
+    } = await import("@/lib/bi/auth");
+    const admin = PRESENTATION_USERS.find((u) => u.id === "guilherme-owner")!;
+    expect(admin.accessLevel).toBe("admin");
+    expect(canManageAccounts(admin)).toBe(true);
+    const input = {
+      name: "Ana Produção",
+      email: "ana@empresa.com",
+      role: "channel-coordinator" as const,
+      accessLevel: "production" as const,
+      brands: ["*"],
+      channels: ["midias"],
+    };
+    expect(validateAccountInput(input, PRESENTATION_USERS, admin)).toBeNull();
+    const account = buildAccount(input, admin, "ana");
+    expect(account.holdingId).toBe(admin.holdingId);
+    expect(canExport(account)).toBe(false);
+    expect(canEditData(account)).toBe(false);
+    expect(canUseReports(account)).toBe(false);
+  });
+  it("exportação exporta só escopo, visualizador não exporta, coadmin não cria admin", async () => {
+    const {
+      buildAccount,
+      canCreateAccessLevel,
+      canExport,
+      canViewBrand,
+      canViewGrowthChannel,
+      canViewSection,
+    } = await import("@/lib/bi/auth");
+    const admin = PRESENTATION_USERS[0]!;
+    const exporter = buildAccount(
+      {
+        name: "Bia",
+        email: "bia@empresa.com",
+        role: "channel-manager",
+        accessLevel: "exporter",
+        brands: ["sinal"],
+        channels: ["midias"],
+      },
+      admin,
+      "bia",
+    );
+    expect(canExport(exporter)).toBe(true);
+    expect(canViewSection(exporter, "instagram")).toBe(true);
+    expect(canViewSection(exporter, "site-seo")).toBe(false);
+    expect(canViewBrand(exporter, "sinal")).toBe(true);
+    expect(canViewBrand(exporter, "nexo")).toBe(false);
+    expect(canViewGrowthChannel(exporter, "sociais")).toBe(true);
+    expect(canViewGrowthChannel(exporter, "email")).toBe(false);
+    const viewer = { ...exporter, accessLevel: "viewer" as const };
+    expect(canExport(viewer)).toBe(false);
+    const coAdmin = PRESENTATION_USERS.find((u) => u.id === "diretor-marketing")!;
+    expect(coAdmin.accessLevel).toBe("co-admin");
+    expect(canCreateAccessLevel(coAdmin, "production")).toBe(true);
+    expect(canCreateAccessLevel(coAdmin, "admin")).toBe(false);
+    expect(canCreateAccessLevel(coAdmin, "co-admin")).toBe(false);
+  });
+  it("e-mail duplicado na mesma holding é recusado", async () => {
+    const { validateAccountInput } = await import("@/lib/bi/auth");
+    const admin = PRESENTATION_USERS[0]!;
+    expect(
+      validateAccountInput(
+        {
+          name: "Outro",
+          email: admin.email,
+          role: "viewer" as never,
+          accessLevel: "viewer",
+          brands: ["*"],
+          channels: ["*"],
+        },
+        PRESENTATION_USERS,
+        admin,
+      ),
+    ).toContain("Já existe");
   });
 });
