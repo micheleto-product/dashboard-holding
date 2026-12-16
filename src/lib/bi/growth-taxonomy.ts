@@ -47,6 +47,7 @@ export const METRICS: Metric[] = [
   m('clientes','Clientes adquiridos','conversao','additive','number','Soma de novos clientes com origem exclusiva','CRM'),
   m('receita','Receita confirmada atribuída','receita','additive','currency','Receita com origem validada no CRM/e-commerce','CRM / e-commerce'),
   m('receita_plataforma','Receita reportada pela plataforma','receita','additive','currency','Receita declarada; não somar à receita confirmada','Plataforma'),
+  m('meta_receita','Meta de receita','receita','additive','currency','Meta de receita do mesmo escopo da receita confirmada','Planejamento'),
   m('interacoes','Interações','engajamento','additive','number','Soma de interações','Plataforma'),
   m('seguidores','Seguidores','engajamento','stock','number','Último valor do período por subcanal','Plataforma'),
   m('base_ativa','Base ativa','retencao','stock','number','Último valor do período por subcanal','CRM'),
@@ -59,6 +60,7 @@ export const METRICS: Metric[] = [
   ratio('cpl','CPL','eficiencia','currency','investimento','leads','lower'),
   ratio('cac','CAC','eficiencia','currency','investimento','clientes','lower'),
   ratio('roas','ROAS','eficiencia','multiplier','receita','investimento'),
+  ratio('atingimento_meta','Atingimento da meta de receita','receita','percent','receita','meta_receita'),
   ratio('conversao','Conversão lead → cliente','conversao','percent','clientes','leads'),
   ratio('engajamento','Taxa de engajamento','engajamento','percent','interacoes','impressoes'),
   ratio('retencao','Retenção','retencao','percent','retidos','elegiveis'),
@@ -70,4 +72,45 @@ export type AttributionModel = typeof ATTRIBUTION_MODELS[number];
 export function channelFromMedium(medium: string): string {
   const groups: Record<string,string[]> = { paga:['cpc','ppc','search','paid_social','social_ads','display','programmatic','native','video','ctv'], seo:['organic','seo'], sociais:['social','organic_social'], email:['email'], mensageria:['sms','whatsapp','push','rcs','inapp'], parcerias:['affiliate','influencer','partner','cupom'], comunidade:['referral_program','community','review'], eventos:['event','webinar'], pr:['pr','press'], outbound:['outbound','abm'], offline:['qr','offline','ooh','tv','radio'], marketplaces:['marketplace','shop'] };
   return Object.entries(groups).find(([,values]) => values.includes(medium.trim().toLowerCase()))?.[0] ?? 'nao-atribuido';
+}
+
+export type CatalogIssue = { code: string; message: string };
+/** Integridade do catálogo: o Sinal não agrega sobre uma taxonomia quebrada. */
+export function validateCatalog(channels: Channel[] = CHANNELS, metrics: Metric[] = METRICS): CatalogIssue[] {
+  const issues: CatalogIssue[] = [];
+  const pillarIds = new Set<string>(PILLARS.map(p => p.id));
+  const seenChannels = new Set<string>();
+  for (const channel of channels) {
+    if (seenChannels.has(channel.id)) issues.push({ code: 'canal-duplicado', message: `Canal duplicado: ${channel.id}` });
+    seenChannels.add(channel.id);
+    if (!channel.subchannels.length) issues.push({ code: 'canal-sem-subcanal', message: `Canal sem subcanais: ${channel.name}` });
+    const seenSubs = new Set<string>();
+    for (const subchannel of channel.subchannels) {
+      if (seenSubs.has(subchannel.id)) issues.push({ code: 'subcanal-duplicado', message: `Subcanal duplicado em ${channel.name}: ${subchannel.id}` });
+      seenSubs.add(subchannel.id);
+      if (!subchannel.platform.trim()) issues.push({ code: 'subcanal-sem-plataforma', message: `Subcanal sem plataforma em ${channel.name}: ${subchannel.name}` });
+    }
+    for (const pillar of channel.pillars) if (!pillarIds.has(pillar)) issues.push({ code: 'pilar-desconhecido', message: `Pilar desconhecido em ${channel.name}: ${pillar}` });
+    if (!channel.pillars.length) issues.push({ code: 'canal-sem-pilar', message: `Canal sem pilar aplicável: ${channel.name}` });
+  }
+  const byId = new Map(metrics.map(metric => [metric.id, metric]));
+  if (byId.size !== metrics.length) issues.push({ code: 'metrica-duplicada', message: 'Há métricas com identificador duplicado.' });
+  for (const metric of metrics) {
+    if (!pillarIds.has(metric.pillar)) issues.push({ code: 'metrica-pilar-desconhecido', message: `Métrica ${metric.id} aponta para pilar desconhecido.` });
+    if (metric.type === 'ratio') {
+      for (const ref of [metric.numerator, metric.denominator]) {
+        const target = ref ? byId.get(ref) : undefined;
+        if (!target) issues.push({ code: 'razao-sem-referencia', message: `Razão ${metric.id} referencia métrica inexistente: ${ref ?? 'vazia'}` });
+        else if (target.type === 'ratio') issues.push({ code: 'razao-de-razao', message: `Razão ${metric.id} não pode usar outra razão (${target.id}) como entrada.` });
+      }
+      if (metric.numerator === metric.denominator) issues.push({ code: 'razao-circular', message: `Razão ${metric.id} usa a mesma métrica dos dois lados.` });
+    }
+  }
+  for (const pillar of PILLARS) {
+    if (!metrics.some(metric => metric.pillar === pillar.id)) issues.push({ code: 'pilar-sem-metrica', message: `Pilar sem métricas: ${pillar.name}` });
+    if (!channels.some(channel => channel.pillars.includes(pillar.id)) && !['eficiencia','dados'].includes(pillar.id)) {
+      issues.push({ code: 'pilar-sem-canal', message: `Pilar sem canal aplicável: ${pillar.name}` });
+    }
+  }
+  return issues;
 }
