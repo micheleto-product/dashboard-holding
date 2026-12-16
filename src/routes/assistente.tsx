@@ -17,6 +17,7 @@ import {
   type SpeechRecognitionLike,
 } from "@/lib/bi/speech";
 import { cn } from "@/lib/utils";
+import { learnFromFeedback, readLearning, saveLearning } from "@/lib/bi/forecast";
 
 export const Route = createFileRoute("/assistente")({
   head: () => ({
@@ -50,6 +51,9 @@ const SUGGESTIONS = [
   "Como está a meta de receita?",
   "Qual é a cobertura dos 9 pilares?",
   "A receita está conferida no CRM?",
+  "Preveja os próximos 30 dias com probabilidade e cenários",
+  "Qual é a melhor ação agora para crescer?",
+  "Explique os dados com data storytelling para C-Level",
 ];
 
 function AssistantPage() {
@@ -61,6 +65,7 @@ function AssistantPage() {
   const [listening, setListening] = useState(false);
   const [voiceError, setVoiceError] = useState<string | null>(null);
   const [voiceSupported, setVoiceSupported] = useState<boolean | null>(null);
+  const [learning, setLearning] = useState(readLearning);
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
   const holdingRef = useRef(false);
   const releasePendingRef = useRef(false);
@@ -265,7 +270,7 @@ function AssistantPage() {
                     {m.text}
                   </p>
                 ) : (
-                  m.reply && <ReplyView reply={m.reply} />
+                  m.reply && <ReplyView reply={m.reply} onFeedback={(accepted) => { const next = learnFromFeedback(learning, accepted); setLearning(next); saveLearning(next); }} />
                 )}
               </div>
             ))}
@@ -375,7 +380,7 @@ function AssistantPage() {
           </p>
         )}
         <p className="mt-2 text-center text-[11px] text-muted-foreground">
-          Escreva ou aperte e segure o microfone para falar; solte para enviar. Respostas calculadas
+          Escreva ou aperte e segure o microfone para falar; solte para enviar. Aprende com seu feedback neste aparelho, sem enviar dado para fora. Respostas calculadas
           a partir dos dados exibidos no painel, com demonstração e importação identificadas.
         </p>
       </form>
@@ -383,7 +388,7 @@ function AssistantPage() {
   );
 }
 
-function ReplyView({ reply }: { reply: AssistantReply }) {
+function ReplyView({ reply, onFeedback }: { reply: AssistantReply; onFeedback?: (accepted: boolean) => void }) {
   return (
     <div className="min-w-0 flex-1 space-y-3 text-sm leading-relaxed break-words">
       <p>{reply.text}</p>
@@ -396,6 +401,7 @@ function ReplyView({ reply }: { reply: AssistantReply }) {
           ))}
         </ul>
       )}
+      {onFeedback && <div className="flex flex-wrap gap-2"><button type="button" onClick={() => onFeedback(true)} className="rounded-full border px-3 py-1 text-xs">Recomendação útil</button><button type="button" onClick={() => onFeedback(false)} className="rounded-full border px-3 py-1 text-xs">Não fez sentido</button></div>}
       {reply.recommendation && (
         <p className="flex gap-2 rounded-lg bg-accent px-3.5 py-2.5 text-[13px] text-accent-foreground">
           <Lightbulb className="mt-0.5 size-4 shrink-0" />
