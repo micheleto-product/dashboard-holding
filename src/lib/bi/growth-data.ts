@@ -143,7 +143,7 @@ export function sampleDataset(period: PeriodState): GrowthDataset {
   const start = new Date(`${range.from}T12:00:00`), end = new Date(`${range.to}T12:00:00`);
   const days = Math.round((end.getTime()-start.getTime()) / 86400000)+1;
   const facts: Fact[] = [], revenue: RevenueEntry[] = [];
-  const seeds = [['sociais','s1',0.09],['sociais','s2',0.05],['seo','s1',0.15],['seo','s7',0.04],['paga','s1',0.19],['paga','s6',0.18],['email','s1',0.06],['parcerias','s1',0.05],['eventos','s1',0.04],['produto','s1',0.03]] as const;
+  const seeds = [['sociais','s2',0.05],['sociais','s1',0.09],['sociais','s3',0.04],['sociais','s4',0.03],['seo','s1',0.15],['seo','s7',0.04],['paga','s1',0.19],['paga','s6',0.18],['email','s1',0.06],['parcerias','s1',0.05],['eventos','s1',0.04],['produto','s1',0.03]] as const;
   for(const brand of BRANDS) {
     const summary = getBrandSummary(brand,period);
     for(let day = 0; day < days; day++) {

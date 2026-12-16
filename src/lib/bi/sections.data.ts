@@ -389,6 +389,78 @@ function facebook(ctx: Ctx): SectionData {
   };
 }
 
+function linkedin(ctx: Ctx): SectionData {
+  const { rng, vol, brand } = ctx;
+  const followers = rng.vary(18500, 0.05) * brand.scale;
+  const impressions = rng.vary(142000, 0.1) * vol;
+  const engagements = impressions * rng.range(0.025, 0.045);
+  const rate = (engagements / impressions) * 100;
+  const profileViews = impressions * rng.range(0.018, 0.03);
+  const posts = ["Construção em público do produto", "Lição de Growth da semana", "Bastidores da Micheleto Company", "Pergunta para gestores", "Aprendizado de validação", "Visão de mercado"];
+  return {
+    kpis: [
+      kpi(ctx, "Seguidores (demonstração)", followers, "number"),
+      kpi(ctx, "Impressões (demonstração)", impressions, "number"),
+      kpi(ctx, "Engajamentos (demonstração)", engagements, "number"),
+      kpi(ctx, "Taxa de Engajamento", rate, "percent"),
+      kpi(ctx, "Visitas ao Perfil/Página", profileViews, "number"),
+    ],
+    charts: [
+      { kind: "area", title: "Impressões no LinkedIn", subtitle: "Série de demonstração até conectar a API oficial", format: "number", data: zip(ctx, { impressoes: trendSeries(ctx, impressions, 0.25) }), series: [{ key: "impressoes", label: "Impressões", color: 2 }] },
+      { kind: "vbar", title: "Engajamento por Formato", subtitle: "Demonstração: texto, imagem, documento e vídeo", format: "percent", valueLabel: "Engajamento", data: ["Texto", "Imagem", "Documento", "Vídeo"].map((name, i) => ({ name, value: r1(rate * ([0.85, 1.05, 1.25, 1.15][i] ?? 1) * rng.vary(1, 0.1)) })) },
+    ],
+    table: {
+      title: "Publicações do LinkedIn",
+      subtitle: "Exemplos de demonstração; importe CSV para substituir pela leitura real",
+      columns: [
+        { key: "post", label: "Publicação", format: "text" },
+        { key: "formato", label: "Formato", format: "status", tones: { Texto: "neutral", Imagem: "neutral", Documento: "success", Vídeo: "warning" } },
+        { key: "impressoes", label: "Impressões", format: "number", align: "right" },
+        { key: "reacoes", label: "Reações", format: "number", align: "right" },
+        { key: "comentarios", label: "Comentários", format: "number", align: "right" },
+        { key: "engajamento", label: "Engajamento", format: "percent", align: "right" },
+      ],
+      rows: posts.map((post) => { const imp = r0((impressions / 8) * rng.range(0.4, 1.6)); const reactions = r0(imp * rng.range(0.012, 0.03)); return { post, formato: rng.pick(["Texto", "Imagem", "Documento", "Vídeo"]), impressoes: imp, reacoes: reactions, comentarios: r0(reactions * rng.range(0.04, 0.12)), engajamento: r1(rate * rng.vary(1, 0.35)) }; }).sort((a, b) => b.impressoes - a.impressoes),
+    },
+  };
+}
+
+function tiktok(ctx: Ctx): SectionData {
+  const { rng, vol, brand } = ctx;
+  const followers = rng.vary(42000, 0.05) * brand.scale;
+  const views = rng.vary(680000, 0.12) * vol;
+  const engagements = views * rng.range(0.04, 0.075);
+  const rate = (engagements / views) * 100;
+  const profileViews = views * rng.range(0.012, 0.025);
+  const videos = ["Dica rápida de Growth", "Bastidores do produto", "Erro comum em marketing", "Tutorial em 45 segundos", "Pergunta da audiência", "Antes e depois do processo"];
+  return {
+    kpis: [
+      kpi(ctx, "Seguidores (demonstração)", followers, "number"),
+      kpi(ctx, "Visualizações (demonstração)", views, "number"),
+      kpi(ctx, "Engajamentos (demonstração)", engagements, "number"),
+      kpi(ctx, "Taxa de Engajamento", rate, "percent"),
+      kpi(ctx, "Visitas ao Perfil", profileViews, "number"),
+    ],
+    charts: [
+      { kind: "area", title: "Visualizações no TikTok", subtitle: "Série de demonstração até conectar a fonte oficial", format: "number", data: zip(ctx, { visualizacoes: trendSeries(ctx, views, 0.35) }), series: [{ key: "visualizacoes", label: "Visualizações", color: 4 }] },
+      { kind: "vbar", title: "Engajamento por Tema", subtitle: "Demonstração por linha editorial", format: "percent", valueLabel: "Engajamento", data: ["Educação", "Bastidores", "Produto", "Comunidade"].map((name, i) => ({ name, value: r1(rate * ([1.25, 1.05, 0.9, 1.15][i] ?? 1) * rng.vary(1, 0.1)) })) },
+    ],
+    table: {
+      title: "Vídeos do TikTok",
+      subtitle: "Exemplos de demonstração; importe CSV para substituir pela leitura real",
+      columns: [
+        { key: "video", label: "Vídeo", format: "text" },
+        { key: "tema", label: "Tema", format: "status", tones: { Educação: "success", Bastidores: "neutral", Produto: "neutral", Comunidade: "warning" } },
+        { key: "visualizacoes", label: "Visualizações", format: "number", align: "right" },
+        { key: "curtidas", label: "Curtidas", format: "number", align: "right" },
+        { key: "comentarios", label: "Comentários", format: "number", align: "right" },
+        { key: "engajamento", label: "Engajamento", format: "percent", align: "right" },
+      ],
+      rows: videos.map((video) => { const v = r0((views / 9) * rng.range(0.4, 1.7)); const likes = r0(v * rng.range(0.025, 0.06)); return { video, tema: rng.pick(["Educação", "Bastidores", "Produto", "Comunidade"]), visualizacoes: v, curtidas: likes, comentarios: r0(likes * rng.range(0.02, 0.07)), engajamento: r1(rate * rng.vary(1, 0.35)) }; }).sort((a, b) => b.visualizacoes - a.visualizacoes),
+    },
+  };
+}
+
 function eventos(ctx: Ctx): SectionData {
   const { rng, vol } = ctx;
   const count = Math.max(1, r0(rng.vary(6, 0.2) * vol));
@@ -647,8 +719,10 @@ const BUILDERS: Record<string, (ctx: Ctx) => SectionData> = {
   revops,
   "site-seo": siteSeo,
   "meta-ads": metaAds,
-  instagram,
   facebook,
+  instagram,
+  linkedin,
+  tiktok,
   eventos,
   pr,
   endomarketing,

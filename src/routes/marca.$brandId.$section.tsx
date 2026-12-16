@@ -10,6 +10,7 @@ import { getBrand } from "@/lib/bi/brands";
 import { getSection } from "@/lib/bi/sections.meta";
 import { getSectionData } from "@/lib/bi/sections.data";
 import { periodLabel } from "@/lib/bi/period";
+import { isMediaSection, LINKEDIN_CONNECTOR } from "@/lib/bi/media-connectors";
 
 export const Route = createFileRoute("/marca/$brandId/$section")({
   loader: ({ params }) => {
@@ -62,6 +63,20 @@ function BrandSectionPage() {
           </div>
         }
       />
+      {isMediaSection(sectionId) ? (
+        <div className="rounded-lg border border-dashed bg-card p-4 text-sm text-muted-foreground" role="status">
+          <strong className="text-foreground">{section.title} separado em Mídias.</strong>{" "}
+          {sectionId === "linkedin" ? (
+            brandId === LINKEDIN_CONNECTOR.brandId ? (
+              <>{LINKEDIN_CONNECTOR.statusLabel} na {LINKEDIN_CONNECTOR.brandName}. {LINKEDIN_CONNECTOR.demoNotice} Fonte atual: {LINKEDIN_CONNECTOR.currentSource}. {LINKEDIN_CONNECTOR.nextStep} {LINKEDIN_CONNECTOR.safeguards.join(". ")}.</>
+            ) : (
+              <>O LinkedIn pessoal de Guilherme conecta na {LINKEDIN_CONNECTOR.brandName}, não em {brand.name}. Dados reais do perfil pessoal ficam na {LINKEDIN_CONNECTOR.brandName}. Aqui, os números são demonstração identificada até uma fonte própria desta empresa ser conectada ou importada por CSV.</>
+            )
+          ) : (
+            <>Os números exibidos são dados de demonstração identificados até conectar a fonte oficial ou importar CSV pela importação universal.</>
+          )}
+        </div>
+      ) : null}
       <KpiGrid kpis={data.kpis} />
       <div className="grid gap-4 xl:grid-cols-2">
         {data.charts.map((chart) => (

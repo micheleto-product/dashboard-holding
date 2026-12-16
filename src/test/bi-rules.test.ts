@@ -6,13 +6,15 @@ import { PERIOD_OPTIONS } from "@/lib/bi/period";
 import { healthFromGoal } from "@/lib/bi/holding";
 
 describe("Holding BI rules", () => {
-  it("every brand has the 9 pages in the brief's order", () => {
+  it("every brand has pages with media separated by platform", () => {
     expect(SECTIONS.map((s) => s.title)).toEqual([
       "RevOps & Comercial",
       "Site & SEO",
       "Tráfego Pago (Meta Ads)",
-      "Mídia - Instagram",
-      "Mídia - Facebook",
+      "Facebook",
+      "Instagram",
+      "LinkedIn",
+      "TikTok",
       "Eventos",
       "Relações Públicas (PR)",
       "Endomarketing",

@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { BarChart3, ChevronDown, Database, Eye, EyeOff, Facebook, Instagram, Megaphone, Search, Webhook, type LucideIcon } from "lucide-react";
+import { BarChart3, ChevronDown, Database, Eye, EyeOff, Facebook, Instagram, Linkedin, Megaphone, Music2, Search, Webhook, type LucideIcon } from "lucide-react";
 import { toast } from "sonner";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -9,13 +9,14 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { BRANDS } from "@/lib/bi/brands";
+import { LINKEDIN_CONNECTOR } from "@/lib/bi/media-connectors";
 import { seeded } from "@/lib/bi/rng";
 import type { Tone } from "@/lib/bi/types";
 import { cn } from "@/lib/utils";
 import { useAppState } from "./app-state";
 
 type Field = { key: string; label: string; placeholder: string; secret?: boolean };
-type IntegrationDef = { id: string; name: string; description: string; icon: LucideIcon; fields: Field[] };
+type IntegrationDef = { id: string; name: string; description: string; icon: LucideIcon; fields: Field[]; prepared?: boolean; notice?: string };
 
 const INTEGRATIONS: IntegrationDef[] = [
   { id: "crm", name: "CRM", description: "HubSpot, RD Station ou Salesforce — funil e receita", icon: Database, fields: [{ key: "provider", label: "Plataforma", placeholder: "HubSpot" }, { key: "token", label: "Token de API", placeholder: "pat-na1-••••", secret: true }] },
@@ -24,6 +25,8 @@ const INTEGRATIONS: IntegrationDef[] = [
   { id: "meta", name: "Meta Ads", description: "Campanhas, investimento e ROAS", icon: Megaphone, fields: [{ key: "account", label: "ID da Conta de Anúncios", placeholder: "act_1234567890" }, { key: "token", label: "Token de acesso", placeholder: "EAAB••••", secret: true }] },
   { id: "instagram", name: "Instagram Graph API", description: "Seguidores, alcance e engajamento", icon: Instagram, fields: [{ key: "account", label: "ID da conta Business", placeholder: "17841400000000000" }, { key: "token", label: "Token de acesso", placeholder: "IGQV••••", secret: true }] },
   { id: "facebook", name: "Facebook Pages", description: "Alcance e engajamento da página", icon: Facebook, fields: [{ key: "page", label: "ID da Página", placeholder: "1029384756" }, { key: "token", label: "Token da página", placeholder: "EAAB••••", secret: true }] },
+  { id: "linkedin", name: "LinkedIn", description: "Perfil e página separados em Mídias", icon: Linkedin, prepared: true, notice: `${LINKEDIN_CONNECTOR.statusDetail}. Fonte atual: ${LINKEDIN_CONNECTOR.currentSource}. ${LINKEDIN_CONNECTOR.nextStep} ${LINKEDIN_CONNECTOR.safeguards.join(". ")}.`, fields: [{ key: "profile", label: "URL pública do perfil ou página", placeholder: "https://www.linkedin.com/in/…" }] },
+  { id: "tiktok", name: "TikTok", description: "Vídeos, alcance e engajamento", icon: Music2, fields: [{ key: "account", label: "Conta TikTok", placeholder: "@empresa" }, { key: "token", label: "Token de acesso", placeholder: "••••", secret: true }] },
   { id: "webhook", name: "Webhooks", description: "Receba eventos de outras ferramentas", icon: Webhook, fields: [{ key: "url", label: "URL de destino", placeholder: "https://…" }, { key: "secret", label: "Segredo de assinatura", placeholder: "whsec_••••", secret: true }] },
 ];
 
@@ -38,6 +41,7 @@ const STATUS_OPTIONS: Status[] = [
 ];
 
 function initialStatus(brandId: string, integrationId: string): Status {
+  if (integrationId === "linkedin") return brandId === LINKEDIN_CONNECTOR.brandId ? { label: LINKEDIN_CONNECTOR.statusLabel, tone: "warning", sync: "CSV" } : { label: "Não conectado", tone: "neutral", sync: "—" };
   const r = seeded(`int:${brandId}:${integrationId}`).next();
   const idx = r < 0.55 ? Math.floor(r * 5.4) % 3 : r < 0.7 ? 3 : r < 0.82 ? 4 : 5;
   return STATUS_OPTIONS[idx]!;
@@ -58,7 +62,9 @@ function SecretInput({ id, placeholder, value, onChange }: { id: string; placeho
 function IntegrationRow({ brandId, def, status, onStatus }: { brandId: string; def: IntegrationDef; status: Status; onStatus: (s: Status) => void }) {
   const [values, setValues] = useState<Record<string, string>>({});
   const [open, setOpen] = useState(false);
-  const filled = def.fields.every((f) => (values[f.key] ?? "").trim().length > 0);
+  const isPersonalLinkedIn = def.id === "linkedin" && brandId === LINKEDIN_CONNECTOR.brandId;
+  const isLockedLinkedIn = def.id === "linkedin" && !isPersonalLinkedIn;
+  const filled = !isLockedLinkedIn && def.fields.every((f) => (values[f.key] ?? "").trim().length > 0);
 
   return (
     <Collapsible open={open} onOpenChange={setOpen} className="rounded-lg border bg-card">
@@ -93,8 +99,9 @@ function IntegrationRow({ brandId, def, status, onStatus }: { brandId: string; d
               </div>
             );
           })}
+          {def.notice ? <p className="rounded-md border border-dashed p-3 text-xs text-muted-foreground">{isLockedLinkedIn ? "O LinkedIn pessoal de Guilherme conecta na Micheleto Growth, não nesta empresa. Dados reais do perfil pessoal ficam na Micheleto Growth." : def.notice}</p> : null}
           <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-            {status.tone !== "neutral" ? (
+            {status.tone !== "neutral" && !def.prepared ? (
               <Button
                 variant="ghost"
                 size="sm"
@@ -110,19 +117,19 @@ function IntegrationRow({ brandId, def, status, onStatus }: { brandId: string; d
               <span />
             )}
             <div className="flex gap-2">
-              <Button variant="outline" size="sm" disabled={!filled} onClick={() => toast.success(`Conexão com ${def.name} respondeu corretamente`)}>
-                Testar conexão
+              <Button variant="outline" size="sm" disabled={!filled} onClick={() => def.prepared ? toast.success("LinkedIn preparado no Sinal", { description: "LinkedIn pessoal fica na Micheleto Growth. Use CSV até a API oficial ser autorizada." }) : toast.success(`Conexão com ${def.name} respondeu corretamente`)}>
+                {def.prepared ? "Verificar preparo" : "Testar conexão"}
               </Button>
               <Button
                 size="sm"
                 disabled={!filled}
                 onClick={() => {
-                  onStatus({ label: "Conectado", tone: "success", sync: "agora" });
+                  onStatus(def.prepared ? { label: LINKEDIN_CONNECTOR.statusLabel, tone: "warning", sync: "CSV" } : { label: "Conectado", tone: "success", sync: "agora" });
                   setOpen(false);
-                  toast.success(`${def.name} salvo`, { description: "Válido apenas nesta sessão do navegador." });
+                  toast.success(def.prepared ? "LinkedIn preparado" : `${def.name} salvo`, { description: def.prepared ? "Micheleto Growth, sem senha e sem API oficial ainda. Fonte atual: CSV." : "Válido apenas nesta sessão do navegador." });
                 }}
               >
-                Salvar
+                {def.prepared ? "Salvar preparo" : "Salvar"}
               </Button>
             </div>
           </div>
@@ -164,7 +171,7 @@ export function IntegrationsSheet({ trigger }: { trigger: ReactNode }) {
             })}
           </div>
           <p className="rounded-md border border-dashed p-3 text-xs text-muted-foreground">
-            Os painéis exibem dados de exemplo até que as integrações estejam conectadas a uma fonte real.
+            Os painéis exibem dados de demonstração identificados até que cada integração esteja conectada a uma fonte real. LinkedIn já está separado em Mídias e o perfil pessoal está preparado na Micheleto Growth; a fonte atual é CSV, sem senha e sem automação de engajamento.
           </p>
         </div>
       </SheetContent>

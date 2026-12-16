@@ -111,9 +111,14 @@ export const CORPORATE_NAVIGATION: NavigationItem[] = [
 export const REVOPS_SECTION: SectionMeta =
   SECTIONS.find((section) => section.id === "revops") ?? SECTIONS[0]!;
 
-/** Páginas operacionais de canal da empresa, sem RevOps. */
+/** Mídias separadas por plataforma, como Guilherme pediu. */
+export const MEDIA_SECTIONS: SectionMeta[] = SECTIONS.filter(
+  (section) => section.group === "midias",
+);
+
+/** Páginas operacionais de canal da empresa, sem RevOps e sem Mídias. */
 export const CHANNEL_SECTIONS: SectionMeta[] = SECTIONS.filter(
-  (section) => section.id !== REVOPS_SECTION.id,
+  (section) => section.id !== REVOPS_SECTION.id && section.group !== "midias",
 );
 
 export const REVOPS_NAVIGATION: NavigationItem[] = [
@@ -133,6 +138,17 @@ export function navigationGroups(brandName: string): NavigationGroup[] {
     { id: "corporativo", label: "Visão Corporativa", items: CORPORATE_NAVIGATION },
     { id: "growth", label: "Growth", items: GROWTH_NAVIGATION },
     { id: "revops", label: "RevOps", items: REVOPS_NAVIGATION },
+    {
+      id: "midias-empresa",
+      label: `${brandName} · Mídias`,
+      items: MEDIA_SECTIONS.map((section) => ({
+        id: `midia-${section.id}`,
+        title: section.title,
+        description: section.description,
+        icon: section.icon,
+        target: { kind: "brand-section", section: section.id },
+      })),
+    },
     {
       id: "canais-empresa",
       label: `${brandName} · Canais`,

@@ -27,6 +27,14 @@ export const BRANDS: Brand[] = [
     goalBias: 104,
   },
   {
+    id: "micheleto-growth",
+    name: "Micheleto Growth",
+    segment: "Marca pessoal · CEO-Led",
+    initials: "MG",
+    scale: 0.45,
+    goalBias: 96,
+  },
+  {
     id: "consullex",
     name: "Consullex",
     segment: "Produto digital",

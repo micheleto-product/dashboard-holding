@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   CHANNEL_SECTIONS,
+  MEDIA_SECTIONS,
   DEFAULT_BRAND_SECTION,
   GROWTH_NAVIGATION,
   navigationGroups,
@@ -38,8 +39,16 @@ describe("Navegação do Sinal", () => {
       "Visão Corporativa",
       "Growth",
       "RevOps",
+      "Sinal · Mídias",
       "Sinal · Canais",
     ]);
+    expect(MEDIA_SECTIONS.map((section) => section.title)).toEqual([
+      "Facebook",
+      "Instagram",
+      "LinkedIn",
+      "TikTok",
+    ]);
+    expect(CHANNEL_SECTIONS.some((section) => section.group === "midias")).toBe(false);
     expect(new Set(itemIds).size).toBe(itemIds.length);
   });
 });

@@ -13,8 +13,8 @@ import {
 describe("empresas da Micheleto Company", () => {
   it("usa os nomes selecionados, sem Empresa A/B/C", () => {
     expect(HOLDING_NAME).toBe("Micheleto Company");
-    expect(BRANDS.map((b) => b.name)).toEqual(["Sinal", "Consullex", "Abrigo", "Binah", "Nexo"]);
-    expect(BRANDS.map((b) => b.id)).toEqual(["sinal", "consullex", "abrigo", "binah", "nexo"]);
+    expect(BRANDS.map((b) => b.name)).toEqual(["Sinal", "Micheleto Growth", "Consullex", "Abrigo", "Binah", "Nexo"]);
+    expect(BRANDS.map((b) => b.id)).toEqual(["sinal", "micheleto-growth", "consullex", "abrigo", "binah", "nexo"]);
   });
 
   it("aceita CSV antigo com Empresa A como Sinal, sem exibir o nome antigo", () => {
