@@ -3,7 +3,9 @@ import { BRANDS, HOLDING_NAME } from "@/lib/bi/brands";
 import { CHANNELS } from "@/lib/bi/growth-taxonomy";
 import { parseUniversalCsv } from "@/lib/bi/growth-data";
 import {
+  fullTranscriptFromEvent,
   getSpeechRecognitionCtor,
+  joinTranscripts,
   speechErrorMessage,
   SPEECH_UNSUPPORTED_MESSAGE,
   transcriptFromEvent,
@@ -13,8 +15,22 @@ import {
 describe("empresas da Micheleto Company", () => {
   it("usa os nomes selecionados, sem Empresa A/B/C", () => {
     expect(HOLDING_NAME).toBe("Micheleto Company");
-    expect(BRANDS.map((b) => b.name)).toEqual(["Sinal", "Micheleto Growth", "Consullex", "Abrigo", "Binah", "Nexo"]);
-    expect(BRANDS.map((b) => b.id)).toEqual(["sinal", "micheleto-growth", "consullex", "abrigo", "binah", "nexo"]);
+    expect(BRANDS.map((b) => b.name)).toEqual([
+      "Sinal",
+      "Micheleto Growth",
+      "Consullex",
+      "Abrigo",
+      "Binah",
+      "Nexo",
+    ]);
+    expect(BRANDS.map((b) => b.id)).toEqual([
+      "sinal",
+      "micheleto-growth",
+      "consullex",
+      "abrigo",
+      "binah",
+      "nexo",
+    ]);
   });
 
   it("aceita CSV antigo com Empresa A como Sinal, sem exibir o nome antigo", () => {
@@ -52,5 +68,18 @@ describe("entrada por voz do assistente", () => {
       finalText: "do Sinal?",
       interimText: "qual o ROAS",
     });
+  });
+
+  it("ao soltar, envia também o trecho parcial ainda não final", () => {
+    const event = {
+      resultIndex: 1,
+      results: [
+        { isFinal: true, length: 1, 0: { transcript: "qual o ROAS" } },
+        { isFinal: false, length: 1, 0: { transcript: " do Sinal" } },
+      ],
+    };
+    expect(fullTranscriptFromEvent(event)).toBe("qual o ROAS do Sinal");
+    expect(joinTranscripts("qual o ROAS", "do Sinal")).toBe("qual o ROAS do Sinal");
+    expect(joinTranscripts("", "  do Sinal  ")).toBe("do Sinal");
   });
 });

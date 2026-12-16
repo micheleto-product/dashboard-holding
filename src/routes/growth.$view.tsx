@@ -144,7 +144,47 @@ function GroupedView({
       title={groupBy === "platform" ? "Desempenho por plataforma" : "Desempenho por canal"}
       subtitle="Receita confirmada, investimento e leads agregados dos registros disponíveis."
     >
-      <div className="max-w-full overflow-x-auto">
+      <div className="grid gap-3 md:hidden">
+        {groups.map((group) => {
+          const scoped = facts.filter((fact) => fact[groupBy] === group);
+          const label =
+            groupBy === "channelId"
+              ? (channels.find((channel) => channel.id === group)?.name ?? group)
+              : group;
+          return (
+            <article key={group} className="min-w-0 rounded-lg border bg-card p-4">
+              <h3 className="text-sm font-semibold break-words">{label}</h3>
+              <dl className="mt-3 grid grid-cols-3 gap-3 text-sm">
+                <div className="min-w-0">
+                  <dt className="text-[11px] tracking-wide text-muted-foreground uppercase">
+                    Receita
+                  </dt>
+                  <dd className="num mt-0.5 font-medium break-words">
+                    {formatMetric(metricValue(scoped, "receita"), "currency")}
+                  </dd>
+                </div>
+                <div className="min-w-0">
+                  <dt className="text-[11px] tracking-wide text-muted-foreground uppercase">
+                    Investimento
+                  </dt>
+                  <dd className="num mt-0.5 font-medium break-words">
+                    {formatMetric(metricValue(scoped, "investimento"), "currency")}
+                  </dd>
+                </div>
+                <div className="min-w-0">
+                  <dt className="text-[11px] tracking-wide text-muted-foreground uppercase">
+                    Leads
+                  </dt>
+                  <dd className="num mt-0.5 font-medium break-words">
+                    {formatMetric(metricValue(scoped, "leads"), "number")}
+                  </dd>
+                </div>
+              </dl>
+            </article>
+          );
+        })}
+      </div>
+      <div className="hidden max-w-full overflow-x-auto md:block">
         <table className="w-full min-w-[720px] text-left text-sm">
           <thead className="border-b text-xs text-muted-foreground">
             <tr>
@@ -206,7 +246,43 @@ function HeatMapView({ facts }: { facts: Fact[] }) {
       title="Mapa canal × pilar"
       subtitle="Quantidade de registros por combinação. Célula vazia significa ausência de dado, não desempenho zero."
     >
-      <div className="max-w-full overflow-x-auto">
+      <div className="grid gap-3 md:hidden">
+        {channels.map((channel) => (
+          <article key={channel.id} className="min-w-0 rounded-lg border bg-card p-4">
+            <h3 className="text-sm font-semibold break-words">{channel.name}</h3>
+            <dl className="mt-3 grid grid-cols-3 gap-2 text-center">
+              {PILLARS.map((pillar) => {
+                const count = counts.get(`${channel.id}:${pillar.id}`) ?? 0;
+                const intensity = count ? 0.12 + (count / maxCount) * 0.58 : 0;
+                return (
+                  <div
+                    key={pillar.id}
+                    className="min-w-0 rounded-md border px-1 py-2"
+                    style={
+                      count
+                        ? {
+                            backgroundColor: `color-mix(in oklab, var(--primary) ${Math.round(intensity * 100)}%, transparent)`,
+                          }
+                        : undefined
+                    }
+                  >
+                    <dt className="text-[10px] leading-tight break-words text-muted-foreground">
+                      {pillar.name}
+                    </dt>
+                    <dd
+                      className="num mt-1 text-sm font-semibold"
+                      aria-label={count ? `${count} registros` : "Sem dado"}
+                    >
+                      {count || "—"}
+                    </dd>
+                  </div>
+                );
+              })}
+            </dl>
+          </article>
+        ))}
+      </div>
+      <div className="hidden max-w-full overflow-x-auto md:block">
         <table className="w-full min-w-[980px] text-left text-xs">
           <thead className="border-b text-muted-foreground">
             <tr>
@@ -365,7 +441,63 @@ function ReportsView({
           ))}
         </div>
 
-        <div className="max-w-full overflow-x-auto border-y">
+        <div className="grid gap-3 md:hidden">
+          {filtered.slice(0, 20).map((fact, index) => {
+            const metric = METRICS.find((item) => item.id === fact.metricId);
+            return (
+              <article
+                key={`${fact.date}-${fact.brandId}-${fact.channelId}-${fact.metricId}-${index}`}
+                className="min-w-0 rounded-lg border bg-card p-4"
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <h3 className="min-w-0 text-sm font-semibold break-words">
+                    {metric?.name ?? fact.metricId}
+                  </h3>
+                  <span className="num shrink-0 text-sm font-semibold">
+                    {formatMetric(fact.value, metric?.unit ?? "number")}
+                  </span>
+                </div>
+                <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
+                  <div className="min-w-0">
+                    <dt className="text-[11px] tracking-wide text-muted-foreground uppercase">
+                      Data
+                    </dt>
+                    <dd className="mt-0.5 break-words">{fact.date}</dd>
+                  </div>
+                  <div className="min-w-0">
+                    <dt className="text-[11px] tracking-wide text-muted-foreground uppercase">
+                      Empresa
+                    </dt>
+                    <dd className="mt-0.5 break-words">
+                      {BRANDS.find((brand) => brand.id === fact.brandId)?.name ?? fact.brandId}
+                    </dd>
+                  </div>
+                  <div className="min-w-0">
+                    <dt className="text-[11px] tracking-wide text-muted-foreground uppercase">
+                      Canal
+                    </dt>
+                    <dd className="mt-0.5 break-words">
+                      {channels.find((channel) => channel.id === fact.channelId)?.name ??
+                        fact.channelId}
+                    </dd>
+                  </div>
+                  <div className="min-w-0">
+                    <dt className="text-[11px] tracking-wide text-muted-foreground uppercase">
+                      Campanha
+                    </dt>
+                    <dd className="mt-0.5 break-words">{fact.campaign}</dd>
+                  </div>
+                </dl>
+              </article>
+            );
+          })}
+          {!filtered.length && (
+            <p className="py-8 text-center text-sm text-muted-foreground">
+              Nenhum registro neste recorte. Ajuste os filtros para exportar.
+            </p>
+          )}
+        </div>
+        <div className="hidden max-w-full overflow-x-auto border-y md:block">
           <table className="w-full min-w-[820px] text-left text-sm">
             <thead className="border-b text-xs text-muted-foreground">
               <tr>

@@ -9,10 +9,11 @@ import { answer, type AssistantReply } from "@/lib/bi/assistant";
 import { periodLabel } from "@/lib/bi/period";
 import { HOLDING_NAME } from "@/lib/bi/brands";
 import {
+  fullTranscriptFromEvent,
   getSpeechRecognitionCtor,
+  joinTranscripts,
   speechErrorMessage,
   SPEECH_UNSUPPORTED_MESSAGE,
-  transcriptFromEvent,
   type SpeechRecognitionLike,
 } from "@/lib/bi/speech";
 import { cn } from "@/lib/utils";
@@ -21,9 +22,16 @@ export const Route = createFileRoute("/assistente")({
   head: () => ({
     meta: [
       { title: "Assistente IA Executivo · Micheleto Company" },
-      { name: "description", content: "Converse com os dados da Micheleto Company: receita, ROAS, CAC, metas e leads de cada empresa." },
+      {
+        name: "description",
+        content:
+          "Converse com os dados da Micheleto Company: receita, ROAS, CAC, metas e leads de cada empresa.",
+      },
       { property: "og:title", content: "Assistente IA Executivo" },
-      { property: "og:description", content: "Chat analítico para sócios e C-levels da Micheleto Company." },
+      {
+        property: "og:description",
+        content: "Chat analítico para sócios e C-levels da Micheleto Company.",
+      },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
     ],
@@ -54,11 +62,20 @@ function AssistantPage() {
   const [voiceError, setVoiceError] = useState<string | null>(null);
   const [voiceSupported, setVoiceSupported] = useState<boolean | null>(null);
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
+  const holdingRef = useRef(false);
+  const releasePendingRef = useRef(false);
+  const transcriptRef = useRef("");
+  const baseTranscriptRef = useRef("");
+  const voiceErrorRef = useRef<string | null>(null);
+  const finishTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const endRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     setVoiceSupported(getSpeechRecognitionCtor() !== null);
-    return () => recognitionRef.current?.abort();
+    return () => {
+      if (finishTimerRef.current) clearTimeout(finishTimerRef.current);
+      recognitionRef.current?.abort();
+    };
   }, []);
 
   useEffect(() => {
@@ -72,49 +89,135 @@ function AssistantPage() {
     setInput("");
     setThinking(true);
     setTimeout(() => {
-      setMessages((m) => [...m, { id: Date.now() + 1, role: "assistant", reply: answer(q, period, dataset) }]);
+      setMessages((m) => [
+        ...m,
+        { id: Date.now() + 1, role: "assistant", reply: answer(q, period, dataset) },
+      ]);
       setThinking(false);
     }, 650);
   };
 
-  const toggleVoice = () => {
-    if (listening) {
-      recognitionRef.current?.stop();
-      return;
+  // Apertar e segurar para falar; soltar envia a transcrição na hora.
+  const finishVoice = () => {
+    if (finishTimerRef.current) {
+      clearTimeout(finishTimerRef.current);
+      finishTimerRef.current = null;
     }
+    holdingRef.current = false;
+    releasePendingRef.current = false;
+    recognitionRef.current = null;
+    setListening(false);
+    const text = transcriptRef.current.trim();
+    transcriptRef.current = "";
+    baseTranscriptRef.current = "";
+    if (text) {
+      setVoiceError(null);
+      send(text);
+    } else if (voiceErrorRef.current) {
+      setVoiceError(voiceErrorRef.current);
+    } else {
+      setVoiceError(speechErrorMessage("no-speech"));
+    }
+    voiceErrorRef.current = null;
+  };
+
+  const startRecognition = () => {
     const Ctor = getSpeechRecognitionCtor();
     if (!Ctor) {
       setVoiceSupported(false);
       setVoiceError(SPEECH_UNSUPPORTED_MESSAGE);
+      holdingRef.current = false;
+      setListening(false);
       return;
     }
     const recognition = new Ctor();
     recognition.lang = "pt-BR";
     recognition.interimResults = true;
-    recognition.continuous = false;
-    recognition.onresult = (event) => {
-      const { finalText, interimText } = transcriptFromEvent(event);
-      if (interimText) setInput(interimText);
-      if (finalText) {
-        setInput(finalText);
-        setVoiceError(null);
-        send(finalText);
+    recognition.continuous = true;
+    recognition.onstart = () => {
+      // Soltou enquanto o navegador pedia permissão: encerra e envia.
+      if (releasePendingRef.current) {
+        try {
+          recognition.stop();
+        } catch {
+          finishVoice();
+        }
       }
     };
-    recognition.onerror = (event) => {
-      setListening(false);
-      setVoiceError(speechErrorMessage(event.error));
+    recognition.onresult = (event) => {
+      const text = joinTranscripts(baseTranscriptRef.current, fullTranscriptFromEvent(event));
+      transcriptRef.current = text;
+      if (text) setInput(text);
     };
-    recognition.onend = () => setListening(false);
+    recognition.onerror = (event) => {
+      // Erro depois de já ter transcrição não bloqueia o envio ao soltar.
+      if (!transcriptRef.current.trim()) {
+        voiceErrorRef.current = speechErrorMessage(event.error);
+      }
+    };
+    recognition.onend = () => {
+      if (recognitionRef.current !== recognition) return;
+      if (releasePendingRef.current || !holdingRef.current) {
+        finishVoice();
+        return;
+      }
+      // O Chrome pode encerrar sozinho após silêncio mesmo com continuous.
+      // Se o dedo continua apertado, reinicia preservando o já transcrito.
+      baseTranscriptRef.current = transcriptRef.current;
+      recognitionRef.current = null;
+      setTimeout(() => {
+        if (holdingRef.current && !releasePendingRef.current) startRecognition();
+      }, 150);
+    };
     recognitionRef.current = recognition;
-    setVoiceError(null);
     try {
       recognition.start();
-      setListening(true);
     } catch {
-      setListening(false);
-      setVoiceError(speechErrorMessage("aborted"));
+      recognitionRef.current = null;
+      if (releasePendingRef.current || !holdingRef.current) finishVoice();
+      else {
+        voiceErrorRef.current = speechErrorMessage("aborted");
+        finishVoice();
+      }
     }
+  };
+
+  const pressVoice = () => {
+    if (thinking || holdingRef.current) return;
+    holdingRef.current = true;
+    releasePendingRef.current = false;
+    transcriptRef.current = "";
+    baseTranscriptRef.current = "";
+    voiceErrorRef.current = null;
+    setVoiceError(null);
+    setListening(true);
+    startRecognition();
+  };
+
+  const releaseVoice = () => {
+    if (!holdingRef.current || releasePendingRef.current) return;
+    releasePendingRef.current = true;
+    const recognition = recognitionRef.current;
+    if (!recognition) {
+      finishVoice();
+      return;
+    }
+    try {
+      recognition.stop();
+    } catch {
+      finishVoice();
+      return;
+    }
+    // Rede de segurança: se o navegador não disparar onend, envia mesmo
+    // assim com o que já foi transcrito, sem deixar a UI travada.
+    finishTimerRef.current = setTimeout(() => {
+      try {
+        recognition.abort();
+      } catch {
+        /* já encerrado */
+      }
+      if (releasePendingRef.current) finishVoice();
+    }, 1500);
   };
 
   const empty = messages.length === 0;
@@ -129,11 +232,17 @@ function AssistantPage() {
             </span>
             <h1 className="text-2xl font-semibold tracking-tight">Assistente IA Executivo</h1>
             <p className="mt-2 max-w-md text-sm text-muted-foreground">
-              Pergunte sobre receita, investimento, ROAS, CAC, metas e leads de todas as empresas da {HOLDING_NAME} — {periodLabel(period).toLowerCase()}.
+              Pergunte sobre receita, investimento, ROAS, CAC, metas e leads de todas as empresas da{" "}
+              {HOLDING_NAME} — {periodLabel(period).toLowerCase()}.
             </p>
             <div className="mt-8 flex max-w-xl flex-wrap justify-center gap-2">
               {SUGGESTIONS.map((s) => (
-                <button key={s} type="button" onClick={() => send(s)} className="rounded-full border bg-card px-3.5 py-1.5 text-xs text-muted-foreground transition-colors hover:border-primary/50 hover:text-foreground">
+                <button
+                  key={s}
+                  type="button"
+                  onClick={() => send(s)}
+                  className="rounded-full border bg-card px-3.5 py-1.5 text-xs text-muted-foreground transition-colors hover:border-primary/50 hover:text-foreground"
+                >
                   {s}
                 </button>
               ))}
@@ -142,14 +251,19 @@ function AssistantPage() {
         ) : (
           <div className="space-y-6">
             {messages.map((m) => (
-              <div key={m.id} className={cn("animate-fade-up flex gap-3", m.role === "user" && "justify-end")}>
+              <div
+                key={m.id}
+                className={cn("animate-fade-up flex gap-3", m.role === "user" && "justify-end")}
+              >
                 {m.role === "assistant" && (
                   <span className="bg-brand-gradient mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-md text-primary-foreground">
                     <Sparkles className="size-3.5" />
                   </span>
                 )}
                 {m.role === "user" ? (
-                  <p className="max-w-[85%] rounded-2xl rounded-br-md bg-primary px-4 py-2.5 text-sm break-words text-primary-foreground sm:max-w-[80%]">{m.text}</p>
+                  <p className="max-w-[85%] rounded-2xl rounded-br-md bg-primary px-4 py-2.5 text-sm break-words text-primary-foreground sm:max-w-[80%]">
+                    {m.text}
+                  </p>
                 ) : (
                   m.reply && <ReplyView reply={m.reply} />
                 )}
@@ -162,7 +276,11 @@ function AssistantPage() {
                 </span>
                 <span className="flex gap-1">
                   {[0, 1, 2].map((i) => (
-                    <span key={i} className="size-1.5 animate-pulse rounded-full bg-muted-foreground" style={{ animationDelay: `${i * 150}ms` }} />
+                    <span
+                      key={i}
+                      className="size-1.5 animate-pulse rounded-full bg-muted-foreground"
+                      style={{ animationDelay: `${i * 150}ms` }}
+                    />
                   ))}
                 </span>
               </div>
@@ -197,24 +315,69 @@ function AssistantPage() {
             type="button"
             size="icon"
             variant={listening ? "destructive" : "outline"}
-            onClick={toggleVoice}
+            className="touch-none select-none"
+            style={{ WebkitTouchCallout: "none" }}
             disabled={thinking}
-            aria-label={listening ? "Parar de ouvir" : "Falar com o assistente"}
+            aria-label="Aperte e segure para falar; solte para enviar"
             aria-pressed={listening}
-            title={listening ? "Parar de ouvir" : "Falar com o assistente"}
+            title="Aperte e segure para falar; solte para enviar"
+            onPointerDown={(e) => {
+              if (e.pointerType === "mouse" && e.button !== 0) return;
+              e.preventDefault();
+              e.currentTarget.setPointerCapture?.(e.pointerId);
+              pressVoice();
+            }}
+            onPointerUp={(e) => {
+              e.preventDefault();
+              releaseVoice();
+            }}
+            onPointerCancel={() => releaseVoice()}
+            onLostPointerCapture={() => releaseVoice()}
+            onContextMenu={(e) => e.preventDefault()}
+            onClick={(e) => e.preventDefault()}
+            onKeyDown={(e) => {
+              if ((e.key === " " || e.key === "Enter") && !e.repeat) {
+                e.preventDefault();
+                pressVoice();
+              }
+            }}
+            onKeyUp={(e) => {
+              if (e.key === " " || e.key === "Enter") {
+                e.preventDefault();
+                releaseVoice();
+              }
+            }}
           >
             {listening ? <Square /> : <Mic />}
           </Button>
-          <Button type="submit" size="icon" disabled={!input.trim() || thinking} aria-label="Enviar">
+          <Button
+            type="submit"
+            size="icon"
+            disabled={!input.trim() || thinking}
+            aria-label="Enviar"
+          >
             <ArrowUp />
           </Button>
         </div>
-        {listening && <p className="mt-2 text-center text-[11px] font-medium text-primary" role="status">Ouvindo… fale a pergunta sobre os dados da {HOLDING_NAME}.</p>}
-        {voiceError && <p className="mt-2 text-center text-[11px] text-destructive" role="alert">{voiceError}</p>}
-        {!voiceError && voiceSupported === false && (
-          <p className="mt-2 text-center text-[11px] text-muted-foreground" role="status">{SPEECH_UNSUPPORTED_MESSAGE}</p>
+        {listening && (
+          <p className="mt-2 text-center text-[11px] font-medium text-primary" role="status">
+            Ouvindo… fale a pergunta sobre os dados da {HOLDING_NAME} e solte para enviar.
+          </p>
         )}
-        <p className="mt-2 text-center text-[11px] text-muted-foreground">Escreva ou fale pelo microfone. Respostas calculadas a partir dos dados exibidos no painel, com demonstração e importação identificadas.</p>
+        {voiceError && (
+          <p className="mt-2 text-center text-[11px] text-destructive" role="alert">
+            {voiceError}
+          </p>
+        )}
+        {!voiceError && voiceSupported === false && (
+          <p className="mt-2 text-center text-[11px] text-muted-foreground" role="status">
+            {SPEECH_UNSUPPORTED_MESSAGE}
+          </p>
+        )}
+        <p className="mt-2 text-center text-[11px] text-muted-foreground">
+          Escreva ou aperte e segure o microfone para falar; solte para enviar. Respostas calculadas
+          a partir dos dados exibidos no painel, com demonstração e importação identificadas.
+        </p>
       </form>
     </div>
   );
