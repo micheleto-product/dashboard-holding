@@ -25,10 +25,10 @@ export function AppHeader() {
   const crumbs = useCrumbs();
   const { theme, toggleTheme } = useAppState();
   return (
-    <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center gap-3 border-b bg-background/80 px-4 backdrop-blur-md">
+    <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center gap-2 border-b bg-background/80 px-3 backdrop-blur-md sm:gap-3 sm:px-4">
       <SidebarTrigger className="-ml-1" />
-      <Separator orientation="vertical" className="h-5" />
-      <nav aria-label="Navegação" className="flex min-w-0 items-center gap-1.5 text-sm">
+      <Separator orientation="vertical" className="hidden h-5 sm:block" />
+      <nav aria-label="Navegação" className="flex min-w-0 flex-1 items-center gap-1.5 text-sm">
         {crumbs.map((c, i) => (
           <Fragment key={i}>
             {i > 0 && <span className="text-muted-foreground/50">/</span>}
@@ -42,14 +42,14 @@ export function AppHeader() {
           </Fragment>
         ))}
       </nav>
-      <div className="ml-auto flex items-center gap-2">
+      <div className="ml-auto flex shrink-0 items-center gap-1.5 sm:gap-2">
         <PeriodFilter />
         <IntegrationsSheet
           trigger={
-            <Button variant="outline" size="sm" className="bg-card">
+            <Button variant="outline" size="sm" className="bg-card px-2 sm:px-3" aria-label="Configurações de API e integrações">
               <PlugZap className="text-primary" />
               <span className="hidden lg:inline">Configurações de API & Integrações</span>
-              <span className="lg:hidden">Integrações</span>
+              <span className="hidden sm:inline lg:hidden">Integrações</span>
             </Button>
           }
         />

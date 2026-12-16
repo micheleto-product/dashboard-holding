@@ -67,8 +67,8 @@ function IntegrationRow({ brandId, def, status, onStatus }: { brandId: string; d
           <def.icon className="size-4" />
         </span>
         <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-2">
-            <span className="text-sm font-medium">{def.name}</span>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="min-w-0 text-sm font-medium break-words">{def.name}</span>
             <Badge variant={status.tone}>{status.label}</Badge>
           </div>
           <p className="truncate text-xs text-muted-foreground">{def.description}</p>
@@ -93,7 +93,7 @@ function IntegrationRow({ brandId, def, status, onStatus }: { brandId: string; d
               </div>
             );
           })}
-          <div className="flex items-center justify-between gap-2 pt-1">
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
             {status.tone !== "neutral" ? (
               <Button
                 variant="ghost"

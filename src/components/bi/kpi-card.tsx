@@ -15,7 +15,7 @@ export function KpiCard({ kpi, index = 0 }: { kpi: Kpi; index?: number }) {
         <p className="text-xs font-medium text-muted-foreground">{kpi.label}</p>
         <Delta change={kpi.change} invert={kpi.invert} />
       </div>
-      <p className="num mt-2 text-2xl font-semibold tracking-tight">{formatValue(kpi.value, kpi.format)}</p>
+      <p className="num mt-2 text-xl font-semibold tracking-tight break-words sm:text-2xl">{formatValue(kpi.value, kpi.format)}</p>
       <p className="mt-0.5 text-[11px] text-muted-foreground">vs. período anterior</p>
       <div className="pointer-events-none -mx-4 -mb-4 mt-2 h-10">
         <ResponsiveContainer width="100%" height="100%">

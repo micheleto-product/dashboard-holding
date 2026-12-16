@@ -162,13 +162,13 @@ function Funnel({ spec }: { spec: CategoryChart }) {
         const prev = spec.data[i - 1];
         const step = prev ? (d.value / prev.value) * 100 : null;
         return (
-          <div key={d.name} className="grid grid-cols-[5rem_1fr_4.5rem_3.5rem] items-center gap-3">
-            <span className="text-xs text-muted-foreground">{d.name}</span>
+          <div key={d.name} className="grid grid-cols-[4.25rem_minmax(0,1fr)_4.25rem] items-center gap-2 sm:grid-cols-[5rem_minmax(0,1fr)_4.5rem_3.5rem] sm:gap-3">
+            <span className="min-w-0 text-xs break-words text-muted-foreground">{d.name}</span>
             <div className="h-7 overflow-hidden rounded-md bg-muted">
               <div className="h-full rounded-md transition-all" style={{ width: `${Math.max(pct, 2)}%`, background: c((i % 5) + 1) }} />
             </div>
             <span className="num text-right text-xs font-semibold">{formatValue(d.value, spec.format)}</span>
-            <span className="num text-right text-[11px] text-muted-foreground">{step === null ? "100%" : `${step.toFixed(1).replace(".", ",")}%`}</span>
+            <span className="num hidden text-right text-[11px] text-muted-foreground sm:block">{step === null ? "100%" : `${step.toFixed(1).replace(".", ",")}%`}</span>
           </div>
         );
       })}
@@ -180,7 +180,7 @@ function Funnel({ spec }: { spec: CategoryChart }) {
 function Donut({ spec }: { spec: CategoryChart }) {
   const total = spec.data.reduce((a, d) => a + d.value, 0);
   return (
-    <div className="grid h-[17.5rem] grid-cols-1 items-center gap-4 sm:grid-cols-[1fr_1fr]">
+    <div className="grid min-h-[17.5rem] grid-cols-1 items-center gap-4 sm:h-[17.5rem] sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
       <div className="relative h-56">
         <ResponsiveContainer width="100%" height="100%">
           <PieChart>
@@ -199,14 +199,14 @@ function Donut({ spec }: { spec: CategoryChart }) {
           </div>
         )}
       </div>
-      <ul className="space-y-2.5">
+      <ul className="min-w-0 space-y-2.5">
         {spec.data.map((d, i) => (
           <li key={d.name} className="flex items-center justify-between gap-3 text-xs">
-            <span className="flex items-center gap-2 whitespace-nowrap text-muted-foreground">
-              <span className="size-2.5 rounded-sm" style={{ background: c((i % 5) + 1) }} />
-              {d.name}
+            <span className="flex min-w-0 items-center gap-2 text-muted-foreground">
+              <span className="size-2.5 shrink-0 rounded-sm" style={{ background: c((i % 5) + 1) }} />
+              <span className="min-w-0 break-words">{d.name}</span>
             </span>
-            <span className="num whitespace-nowrap font-medium">
+            <span className="num shrink-0 whitespace-nowrap font-medium">
               {formatValue(d.value, spec.format)}
               {spec.format !== "percent" && <span className="ml-2 text-muted-foreground">{((d.value / total) * 100).toFixed(0)}%</span>}
             </span>

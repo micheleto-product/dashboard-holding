@@ -24,15 +24,15 @@ export function PeriodFilter() {
       }}
     >
       <PopoverTrigger asChild>
-        <Button variant="outline" size="sm" className="gap-2 bg-card font-normal">
+        <Button variant="outline" size="sm" className="max-w-36 gap-1.5 bg-card px-2 font-normal sm:max-w-none sm:gap-2 sm:px-3" aria-label={`Período: ${periodLabel(period)}`}>
           <CalendarDays className="text-muted-foreground" />
-          <span className="num">{periodLabel(period)}</span>
+          <span className="num truncate">{periodLabel(period)}</span>
           <ChevronDown className="text-muted-foreground" />
         </Button>
       </PopoverTrigger>
-      <PopoverContent align="end" className="w-auto p-0">
-        <div className="flex">
-          <ul className="w-48 border-r p-1.5">
+      <PopoverContent align="end" className="max-h-[calc(100svh-5rem)] w-auto max-w-[calc(100vw-2rem)] overflow-y-auto p-0">
+        <div className="flex flex-col sm:flex-row">
+          <ul className="w-full border-b p-1.5 sm:w-48 sm:border-r sm:border-b-0">
             {PERIOD_OPTIONS.map((o) => {
               const active = period.key === o.key;
               return (
