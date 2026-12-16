@@ -9,10 +9,29 @@
 // You can pass additional config via defineConfig({ vite: { ... }, etc... }) if needed.
 import { defineConfig } from "@lovable.dev/vite-tanstack-config";
 
+// GitHub Pages is opt-in so the Lovable build keeps its default root path and
+// Nitro/Cloudflare target. The Pages workflow sets GITHUB_PAGES=true.
+const isGitHubPages = process.env["GITHUB_PAGES"] === "true";
+const pagesBase = "/dashboard-holding/";
+
 export default defineConfig({
+  ...(isGitHubPages ? { vite: { base: pagesBase }, nitro: false as const } : {}),
   tanstackStart: {
     // Redirect TanStack Start's bundled server entry to src/server.ts (our SSR error wrapper).
     // nitro/vite builds from this
     server: { entry: "server" },
+    ...(isGitHubPages
+      ? {
+          router: { basepath: "/dashboard-holding" },
+          spa: {
+            enabled: true,
+            prerender: {
+              enabled: true,
+              outputPath: "/index",
+              crawlLinks: false,
+            },
+          },
+        }
+      : {}),
   },
 });
