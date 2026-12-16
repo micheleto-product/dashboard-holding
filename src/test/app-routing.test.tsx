@@ -14,4 +14,23 @@ describe("App routing", () => {
 
     expect(matches.at(-1)?.routeId).not.toBe(rootRouteId);
   });
+
+  it("matches the universal import view", () => {
+    const router = createRouter({ routeTree, context: { queryClient: new QueryClient() } });
+
+    const matches = router.matchRoutes("/growth/importar");
+
+    expect(matches.at(-1)?.routeId).toBe("/growth/$view");
+  });
+
+  it.each(["canais", "pilares", "plataformas", "mapa"])(
+    "matches the Growth navigation view %s",
+    (view) => {
+      const router = createRouter({ routeTree, context: { queryClient: new QueryClient() } });
+
+      const matches = router.matchRoutes(`/growth/${view}`);
+
+      expect(matches.at(-1)?.routeId).toBe("/growth/$view");
+    },
+  );
 });
