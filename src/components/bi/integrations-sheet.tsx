@@ -31,10 +31,11 @@ import { Label } from "@/components/ui/label";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { BRANDS } from "@/lib/bi/brands";
 import { LINKEDIN_CONNECTOR } from "@/lib/bi/media-connectors";
-import { seeded } from "@/lib/bi/rng";
 import type { Tone } from "@/lib/bi/types";
 import { cn } from "@/lib/utils";
 import { useAppState } from "./app-state";
+import { useAuth } from "./auth-state";
+import { canViewBrand } from "@/lib/bi/auth";
 
 type Field = { key: string; label: string; placeholder: string; secret?: boolean };
 type IntegrationDef = {
@@ -148,31 +149,23 @@ const INTEGRATIONS: IntegrationDef[] = [
 ];
 
 type Status = { label: string; tone: Tone; sync: string };
-const STATUS_OPTIONS: Status[] = [
-  { label: "Conectado", tone: "success", sync: "há 4 min" },
-  { label: "Conectado", tone: "success", sync: "há 12 min" },
-  { label: "Conectado", tone: "success", sync: "há 1 h" },
-  { label: "Token expirando", tone: "warning", sync: "há 3 h" },
-  { label: "Erro de sincronização", tone: "danger", sync: "há 2 dias" },
-  { label: "Não conectado", tone: "neutral", sync: "—" },
-];
+const NOT_CONNECTED: Status = { label: "Não conectado", tone: "neutral", sync: "sem fonte real" };
 
 function initialStatus(brandId: string, integrationId: string): Status {
-  if (integrationId === "linkedin")
-    return brandId === LINKEDIN_CONNECTOR.brandId
-      ? { label: LINKEDIN_CONNECTOR.statusLabel, tone: "warning", sync: "leitura real 15/12/2026" }
-      : { label: "Não conectado", tone: "neutral", sync: "—" };
-  const r = seeded(`int:${brandId}:${integrationId}`).next();
-  const idx = r < 0.55 ? Math.floor(r * 5.4) % 3 : r < 0.7 ? 3 : r < 0.82 ? 4 : 5;
-  return STATUS_OPTIONS[idx]!;
+  // Honestidade: nenhuma integração sem fonte real aparece conectada.
+  if (integrationId === "linkedin" && brandId === LINKEDIN_CONNECTOR.brandId)
+    return { label: LINKEDIN_CONNECTOR.statusLabel, tone: "warning", sync: "leitura real 15/12/2026" };
+  return { label: "Não conectado", tone: "neutral", sync: "sem fonte real" };
 }
 
 function SecretInput({
+  disabled,
   id,
   placeholder,
   value,
   onChange,
 }: {
+  disabled?: boolean;
   id: string;
   placeholder: string;
   value: string;
@@ -189,6 +182,7 @@ function SecretInput({
         onChange={(e) => onChange(e.target.value)}
         className="pr-9 font-mono text-xs"
         autoComplete="off"
+        disabled={disabled}
       />
       <button
         type="button"
@@ -218,7 +212,7 @@ function IntegrationRow({
   const isPersonalLinkedIn = def.id === "linkedin" && brandId === LINKEDIN_CONNECTOR.brandId;
   const isLockedLinkedIn = def.id === "linkedin" && !isPersonalLinkedIn;
   const filled =
-    !isLockedLinkedIn && def.fields.every((f) => (values[f.key] ?? "").trim().length > 0);
+    !isLockedLinkedIn && def.fields.filter((f) => !f.secret).every((f) => (values[f.key] ?? "").trim().length > 0);
 
   return (
     <Collapsible open={open} onOpenChange={setOpen} className="rounded-lg border bg-card">
@@ -251,8 +245,9 @@ function IntegrationRow({
                 </Label>
                 {f.secret ? (
                   <SecretInput
+                    disabled
                     id={id}
-                    placeholder={f.placeholder}
+                    placeholder="Não cole token real aqui"
                     value={values[f.key] ?? ""}
                     onChange={(v) => setValues((s) => ({ ...s, [f.key]: v }))}
                   />
@@ -268,6 +263,10 @@ function IntegrationRow({
               </div>
             );
           })}
+          <p className="rounded-md border border-dashed p-3 text-xs text-muted-foreground">
+            Preparado, não conectado: não cole token ou chave real neste formulário. A conexão real
+            entra por OAuth ou variável segura no servidor, nunca pelo navegador.
+          </p>
           {def.notice ? (
             <p className="rounded-md border border-dashed p-3 text-xs text-muted-foreground">
               {isLockedLinkedIn
@@ -282,8 +281,8 @@ function IntegrationRow({
                 size="sm"
                 className="text-destructive hover:text-destructive"
                 onClick={() => {
-                  onStatus(STATUS_OPTIONS[5]!);
-                  toast(`${def.name} desconectado`);
+                  onStatus(NOT_CONNECTED);
+                  toast(`${def.name}: preparo removido, já não estava conectado`);
                 }}
               >
                 Desconectar
@@ -302,7 +301,7 @@ function IntegrationRow({
                         description:
                           "LinkedIn pessoal fica na Micheleto Growth. Leitura real registrada; API oficial ainda não autorizada.",
                       })
-                    : toast.success(`Conexão com ${def.name} respondeu corretamente`)
+                    : toast(`${def.name} ainda não conectado`, { description: "Preparo registrado nesta sessão. Nenhuma fonte real foi testada." })
                 }
               >
                 {def.prepared ? "Verificar preparo" : "Testar conexão"}
@@ -318,13 +317,13 @@ function IntegrationRow({
                           tone: "warning",
                           sync: "leitura real 15/12/2026",
                         }
-                      : { label: "Conectado", tone: "success", sync: "agora" },
+                      : { label: "Preparado · não conectado", tone: "warning", sync: "sem fonte real" },
                   );
                   setOpen(false);
                   toast.success(def.prepared ? "LinkedIn com dados reais" : `${def.name} salvo`, {
                     description: def.prepared
                       ? "Micheleto Growth, sem senha e sem API oficial ainda. Fonte atual: leitura real de 15/12/2026."
-                      : "Válido apenas nesta sessão do navegador.",
+                      : "Preparo só nesta sessão. Não é conexão real e nenhum token foi salvo.",
                   });
                 }}
               >
@@ -340,6 +339,8 @@ function IntegrationRow({
 
 export function IntegrationsSheet({ trigger }: { trigger: ReactNode }) {
   const { brandId } = useAppState();
+  const { user } = useAuth();
+  const visibleBrands = BRANDS.filter((b) => canViewBrand(user, b.id));
   const [tab, setTab] = useState(brandId);
   const [overrides, setOverrides] = useState<Record<string, Status>>({});
 
@@ -355,8 +356,8 @@ export function IntegrationsSheet({ trigger }: { trigger: ReactNode }) {
         </SheetHeader>
         <div className="mt-6 space-y-4">
           <Tabs value={tab} onValueChange={setTab}>
-            <TabsList className="w-full">
-              {BRANDS.map((b) => (
+            <TabsList className="flex h-auto w-full flex-wrap">
+              {visibleBrands.map((b) => (
                 <TabsTrigger key={b.id} value={b.id} className="flex-1">
                   {b.name}
                 </TabsTrigger>

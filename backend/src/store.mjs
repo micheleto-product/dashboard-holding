@@ -9,6 +9,21 @@ import { join } from "node:path";
  * Em produção com mais de um servidor, trocar por banco (Postgres) mantendo
  * a mesma criptografia em repouso.
  */
+/** Contas em shape errado são corrupção (503), nunca lista vazia que reabre bootstrap. */
+export function validateAccountsList(list, name = "accounts") {
+  const valid =
+    Array.isArray(list) &&
+    list.every(
+      (u) => u && typeof u === "object" && typeof u.id === "string" && typeof u.email === "string",
+    );
+  if (!valid) {
+    const err = new Error(`store_corrupt:${name}`);
+    err.code = "store_corrupt";
+    throw err;
+  }
+  return list;
+}
+
 export class Store {
   constructor(dataDir, encryptionKeyB64) {
     this.dir = dataDir;
@@ -29,7 +44,11 @@ export class Store {
     try {
       return JSON.parse(readFileSync(path, "utf8"));
     } catch {
-      return fallback;
+      // Corrompido não é vazio: contas corrompidas fecham o bootstrap (503),
+      // nunca reabrem a criação do Dono para quem chegar primeiro.
+      const err = new Error(`store_corrupt:${name}`);
+      err.code = "store_corrupt";
+      throw err;
     }
   }
 
@@ -66,7 +85,7 @@ export class Store {
     ]).toString("utf8");
   }
 
-  saveConnection(connection) {
+  async saveConnection(connection) {
     const { accessToken, refreshToken, ...rest } = connection;
     this.#writeJson("connection.json", {
       ...rest,
@@ -75,32 +94,35 @@ export class Store {
     });
   }
 
-  loadConnection() {
-    const raw = this.#readJson("connection.json", null);
+  async loadConnection() {
+    let raw;
+    try { raw = this.#readJson("connection.json", null); } catch { return null; }
     if (!raw) return null;
     const { accessTokenEnc, refreshTokenEnc, ...rest } = raw;
-    return {
-      ...rest,
-      accessToken: accessTokenEnc ? this.decrypt(accessTokenEnc) : null,
-      refreshToken: refreshTokenEnc ? this.decrypt(refreshTokenEnc) : null,
-    };
+    try {
+      return {
+        ...rest,
+        accessToken: accessTokenEnc ? this.decrypt(accessTokenEnc) : null,
+        refreshToken: refreshTokenEnc ? this.decrypt(refreshTokenEnc) : null,
+      };
+    } catch { return null; } // chave rotacionada/ciphertext inválido = desconectado
   }
 
-  loadAccounts() {
-    const list = this.#readJson("accounts.json", []);
-    return Array.isArray(list) ? list : [];
+  async loadAccounts() {
+    return validateAccountsList(this.#readJson("accounts.json", []), "accounts.json");
   }
-  saveAccounts(accounts) {
+  async saveAccounts(accounts) {
     this.#writeJson("accounts.json", accounts);
     return accounts;
   }
 
-  clearConnection() {
+  async clearConnection() {
     this.#writeJson("connection.json", null);
   }
 
-  appendSnapshot(brand, snapshot) {
-    const all = this.#readJson("snapshots.json", {});
+  async appendSnapshot(brand, snapshot) {
+    let all = {};
+    try { all = this.#readJson("snapshots.json", {}); } catch { all = {}; }
     const list = all[brand] || [];
     list.push(snapshot);
     all[brand] = list.slice(-500);
@@ -108,13 +130,92 @@ export class Store {
     return snapshot;
   }
 
-  latestSnapshot(brand) {
-    const list = this.#readJson("snapshots.json", {})[brand] || [];
+  async latestSnapshot(brand) {
+    let all = {};
+    try { all = this.#readJson("snapshots.json", {}); } catch { return null; }
+    const list = all[brand] || [];
     return list.length ? list[list.length - 1] : null;
   }
 
-  snapshotHistory(brand, limit = 50) {
-    const list = this.#readJson("snapshots.json", {})[brand] || [];
+  async snapshotHistory(brand, limit = 50) {
+    let all = {};
+    try { all = this.#readJson("snapshots.json", {}); } catch { return []; }
+    const list = all[brand] || [];
     return list.slice(-Math.min(limit, 500));
   }
+}
+
+
+/**
+ * Persistência permanente opcional via Redis REST (Vercel KV/Upstash).
+ * Só ativa com URL+token no ambiente; sem isso o Store em arquivo continua.
+ * Tokens LinkedIn seguem criptografados AES-256-GCM antes de sair do servidor.
+ */
+export class KvStore extends Store {
+  constructor({ url, token, encryptionKeyB64, fetchImpl = fetch }) {
+    super("/tmp/sinal-kv-unused", encryptionKeyB64);
+    this.url = String(url || "").replace(/\/$/, "");
+    this.token = token || "";
+    this.fetchImpl = fetchImpl;
+    if (!this.url || !this.token) throw new Error("KV_REST_API_URL/TOKEN não configurados");
+  }
+  async #command(command) {
+    // KV pendurado não pode travar login/contas para sempre nesta instância.
+    const res = await this.fetchImpl(this.url, {
+      method: "POST",
+      headers: { authorization: `Bearer ${this.token}`, "content-type": "application/json" },
+      body: JSON.stringify(command),
+      signal: AbortSignal.timeout(10_000),
+    });
+    if (!res.ok) throw new Error(`kv_http_${res.status}`);
+    const text = await res.text();
+    if (text.length > 5_000_000) throw new Error("kv_response_too_large");
+    const data = JSON.parse(text);
+    if (data.error) throw new Error("kv_error");
+    return data.result;
+  }
+  async #get(key, fallback) {
+    const raw = await this.#command(["GET", `sinal:${key}`]);
+    if (raw == null) return fallback;
+    try { return JSON.parse(raw); } catch {
+      const err = new Error(`store_corrupt:${key}`);
+      err.code = "store_corrupt";
+      throw err;
+    }
+  }
+  async #set(key, value) {
+    await this.#command(["SET", `sinal:${key}`, JSON.stringify(value)]);
+    return value;
+  }
+  async saveConnection(connection) {
+    const { accessToken, refreshToken, ...rest } = connection;
+    return this.#set("connection", { ...rest, accessTokenEnc: accessToken ? this.encrypt(accessToken) : null, refreshTokenEnc: refreshToken ? this.encrypt(refreshToken) : null });
+  }
+  async loadConnection() {
+    let raw;
+    try { raw = await this.#get("connection", null); } catch { return null; }
+    if (!raw) return null;
+    const { accessTokenEnc, refreshTokenEnc, ...rest } = raw;
+    try {
+      return { ...rest, accessToken: accessTokenEnc ? this.decrypt(accessTokenEnc) : null, refreshToken: refreshTokenEnc ? this.decrypt(refreshTokenEnc) : null };
+    } catch { return null; }
+  }
+  async loadAccounts() { return validateAccountsList(await this.#get("accounts", [])); }
+  async saveAccounts(accounts) { return this.#set("accounts", accounts); }
+  async clearConnection() { return this.#set("connection", null); }
+  async appendSnapshot(brand, snapshot) {
+    let all = {};
+    try { all = await this.#get("snapshots", {}); } catch { all = {}; }
+    const list = all[brand] || []; list.push(snapshot); all[brand] = list.slice(-500);
+    await this.#set("snapshots", all); return snapshot;
+  }
+  async latestSnapshot(brand) { let all={}; try { all = await this.#get("snapshots", {}); } catch { return null; } const list = all[brand] || []; return list.length ? list[list.length - 1] : null; }
+  async snapshotHistory(brand, limit = 50) { let all={}; try { all = await this.#get("snapshots", {}); } catch { return []; } const list = all[brand] || []; return list.slice(-Math.min(limit, 500)); }
+}
+
+export function createStore(config, fetchImpl = fetch) {
+  if (config.kv?.url && config.kv?.token) {
+    return new KvStore({ url: config.kv.url, token: config.kv.token, encryptionKeyB64: config.tokenEncryptionKey, fetchImpl });
+  }
+  return new Store(config.dataDir, config.tokenEncryptionKey);
 }

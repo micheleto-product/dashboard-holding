@@ -4,9 +4,25 @@ import { BRANDS, BRAND_IMPORT_ALIASES } from './brands';
 import { getBrandSummary } from './holding';
 import { type PeriodState } from './period';
 import { CHANNELS, METRICS, NATURES, PILLARS, type Channel, type Metric, type Nature, type PillarId } from './growth-taxonomy';
+import { canViewBrand, canViewGrowthChannel, hasFullAccess, type CorporateUser } from './auth';
 export type Fact = { date: string; brandId: string; channelId: string; subchannelId: string; platform: string; nature: Nature; campaign: string; metricId: string; value: number; source: string; version: string };
 export type RevenueEntry = { date: string; brandId: string; value: number; source: string };
 export type GrowthDataset = { facts: Fact[]; revenue: RevenueEntry[]; mode: 'sample'|'import'; version: string };
+/**
+ * Escopo da conta aplicado na origem: toda tela, relatório e assistente leem
+ * só empresas/canais liberados, mesmo por URL direta. Receita do CRM não tem
+ * canal, então conta restrita a canal não recebe o total da holding: fica
+ * sem conferência no escopo dela, nunca vazando o número inteiro.
+ */
+export function scopeDatasetForUser(dataset: GrowthDataset, user: CorporateUser | null): GrowthDataset {
+  if (!user || user.active === false) return { ...dataset, facts: [], revenue: [] };
+  const fullChannels = hasFullAccess(user) || user.channels.includes('*');
+  return {
+    ...dataset,
+    facts: dataset.facts.filter(f => canViewBrand(user, f.brandId) && (fullChannels || canViewGrowthChannel(user, f.channelId))),
+    revenue: fullChannels ? dataset.revenue.filter(r => canViewBrand(user, r.brandId)) : [],
+  };
+}
 export function periodRange(period: PeriodState, now = new Date()) {
   let from = now, to = now;
   switch (period.key) {

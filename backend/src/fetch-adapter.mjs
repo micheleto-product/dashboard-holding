@@ -1,6 +1,6 @@
 import { createHandler } from "./app.mjs";
 import { loadConfig } from "./config.mjs";
-import { Store } from "./store.mjs";
+import { createStore } from "./store.mjs";
 
 /**
  * Ponte Fetch (Request/Response) -> handler Node do back-end.
@@ -12,14 +12,30 @@ let handler = null;
 function getHandler() {
   if (!handler) {
     const config = loadConfig();
-    handler = createHandler({ config, store: new Store(config.dataDir, config.tokenEncryptionKey) });
+    handler = createHandler({ config, store: createStore(config) });
   }
   return handler;
 }
 
 export async function handleFetch(request) {
   const url = new URL(request.url);
-  const body = ["GET", "HEAD"].includes(request.method) ? null : Buffer.from(await request.arrayBuffer());
+  // Teto de corpo também no caminho Vercel, antes de bufferizar tudo.
+  let body = null;
+  if (!["GET", "HEAD"].includes(request.method)) {
+    const chunks = [];
+    let size = 0;
+    for await (const chunk of request.body ?? []) {
+      size += chunk.length;
+      if (size > 16_384) {
+        return new Response(JSON.stringify({ ok: false, error: "body_too_large" }), {
+          status: 413,
+          headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
+        });
+      }
+      chunks.push(Buffer.from(chunk));
+    }
+    body = Buffer.concat(chunks);
+  }
   const headers = {};
   request.headers.forEach((value, key) => { headers[key] = value; });
   const req = {

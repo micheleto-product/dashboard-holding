@@ -14,6 +14,10 @@ import {
 } from "recharts";
 import { useAppState } from "@/components/bi/app-state";
 import { useGrowth } from "@/components/bi/growth-state";
+import { useAuth } from "@/components/bi/auth-state";
+import { canViewBrand, canViewHoldingSummary, canViewSection, permissionLabel } from "@/lib/bi/auth";
+import { SECTIONS } from "@/lib/bi/sections.meta";
+import { BRANDS } from "@/lib/bi/brands";
 import { bestActions, datasetForecast } from "@/lib/bi/forecast";
 import { KpiGrid } from "@/components/bi/kpi-card";
 import { PageHeader, Panel } from "@/components/bi/panel";
@@ -53,11 +57,94 @@ export const Route = createFileRoute("/")({
 function HoldingSummary() {
   const { period } = useAppState();
   const { dataset } = useGrowth();
+  const { user } = useAuth();
   const forecast = datasetForecast(dataset, "receita");
   const actions = bestActions(dataset).slice(0, 3);
   const [metric, setMetric] = useState<"revenue" | "investment">("revenue");
-  const data = useMemo(() => getHoldingSummary(period), [period]);
+  const data = useMemo(() => getHoldingSummary(period, BRANDS.filter((b) => canViewBrand(user, b.id))), [period, user]);
   const buckets = periodBuckets(period);
+
+  // Gestor/coordenador de canal não vê o consolidado da holding, nem por
+  // URL direta: a tela inicial dele é o escopo liberado, com a previsão do
+  // dataset já escopado e atalhos só para seções que ele pode abrir.
+  if (!canViewHoldingSummary(user)) {
+    const allowed = BRANDS.filter((b) => canViewBrand(user, b.id)).flatMap((brand) =>
+      SECTIONS.filter((section) => canViewSection(user, section.id)).map((section) => ({
+        brand,
+        section,
+      })),
+    );
+    return (
+      <div className="mx-auto max-w-[1440px] space-y-6 p-4 md:p-6">
+        <PageHeader
+          eyebrow={`Seu escopo · ${periodLabel(period)}`}
+          title="Resumo do seu canal"
+          description={
+            user
+              ? `${user.name} · ${user.roleLabel} · ${permissionLabel(user)}`
+              : "Entre para ver o seu escopo."
+          }
+        />
+        <p role="note" className="rounded-lg border bg-card px-4 py-3 text-sm text-muted-foreground">
+          O consolidado da holding é da visão total (Dono, CEO e Diretor de Marketing). Aqui você
+          vê só o canal liberado para o seu cargo, nas empresas liberadas.
+        </p>
+        <Panel
+          title="Decisão no seu escopo · previsão e melhor ação"
+          subtitle={
+            dataset.mode === "sample"
+              ? "Demonstração identificada · não usar para verba real"
+              : "Dados importados nesta sessão"
+          }
+        >
+          {forecast ? (
+            <div className="grid gap-3 md:grid-cols-3">
+              <article className="rounded-lg border bg-card p-4">
+                <p className="text-[11px] uppercase text-muted-foreground">Próximos 30 dias · base</p>
+                <p className="num mt-2 text-2xl font-semibold">
+                  {formatValue(forecast.scenario.base, "currency")}
+                </p>
+                <p className="mt-2 text-sm text-muted-foreground">{forecast.story}</p>
+              </article>
+              <article className="rounded-lg border bg-card p-4">
+                <p className="text-[11px] uppercase text-muted-foreground">Probabilidade de subir</p>
+                <p className="num mt-2 text-2xl font-semibold">{forecast.probabilityUp}%</p>
+                <p className="mt-2 text-sm text-muted-foreground">Confiança {forecast.confidence}%</p>
+              </article>
+              <article className="rounded-lg border bg-card p-4">
+                <p className="text-[11px] uppercase text-muted-foreground">Melhor ação agora</p>
+                <p className="mt-2 text-sm">{forecast.recommendation}</p>
+              </article>
+            </div>
+          ) : (
+            <p className="text-sm text-muted-foreground">
+              Previsão sem dado suficiente no seu escopo. Ausência não vira zero.
+            </p>
+          )}
+        </Panel>
+        <Panel title="Suas páginas liberadas" subtitle="Só empresas e canais do seu acesso.">
+          {allowed.length ? (
+            <div className="flex flex-wrap gap-2">
+              {allowed.map(({ brand, section }) => (
+                <Button key={`${brand.id}-${section.id}`} asChild variant="outline" size="sm">
+                  <Link
+                    to="/marca/$brandId/$section"
+                    params={{ brandId: brand.id, section: section.id }}
+                  >
+                    {brand.name} · {section.title} <ArrowRight />
+                  </Link>
+                </Button>
+              ))}
+            </div>
+          ) : (
+            <p className="text-sm text-muted-foreground">
+              Nenhuma página liberada para esta conta. Peça ao administrador da holding.
+            </p>
+          )}
+        </Panel>
+      </div>
+    );
+  }
 
   const kpis: Kpi[] = [
     {
@@ -121,6 +208,10 @@ function HoldingSummary() {
         title="Resumo Executivo"
         description="Saúde consolidada do grupo e desempenho comparativo de cada empresa."
       />
+      <p role="note" className="rounded-lg border border-warning/40 bg-warning-soft px-4 py-3 text-sm">
+        Demonstração identificada: os KPIs e comparativos desta tela são dados de amostra, não
+        números reais da holding. Não usar para decidir verba.
+      </p>
 
       <KpiGrid kpis={kpis} />
 
@@ -331,7 +422,7 @@ function HoldingSummary() {
           />
           <div className="h-72">
             <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={evolution} margin={{ top: 14, right: 4, bottom: 0, left: 0 }}>
+              <BarChart accessibilityLayer data={evolution} margin={{ top: 14, right: 4, bottom: 0, left: 0 }}>
                 <CartesianGrid vertical={false} stroke="var(--border)" />
                 <XAxis
                   dataKey="label"
@@ -401,7 +492,7 @@ function HoldingSummary() {
         />
         <div className="h-56">
           <ResponsiveContainer width="100%" height="100%">
-            <LineChart data={roasTrend} margin={{ top: 14, right: 4, bottom: 0, left: 0 }}>
+            <LineChart accessibilityLayer data={roasTrend} margin={{ top: 14, right: 4, bottom: 0, left: 0 }}>
               <CartesianGrid vertical={false} stroke="var(--border)" />
               <XAxis
                 dataKey="label"

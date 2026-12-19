@@ -11,6 +11,7 @@ import { getSection } from "@/lib/bi/sections.meta";
 import { getSectionData } from "@/lib/bi/sections.data";
 import { periodLabel } from "@/lib/bi/period";
 import {
+  isDemoSectionPage,
   isMediaSection,
   LINKEDIN_CONNECTOR,
   LINKEDIN_REAL_SNAPSHOT,
@@ -92,6 +93,12 @@ function BrandSectionPage() {
           </div>
         }
       />
+      {!isMediaSection(sectionId) && isDemoSectionPage(brandId, sectionId) ? (
+        <p role="note" className="rounded-lg border border-warning/40 bg-warning-soft px-4 py-3 text-sm">
+          Demonstração identificada: KPIs, gráficos e tabela desta página são dados de amostra,
+          não números reais de {brand.name}. Não usar para decidir verba.
+        </p>
+      ) : null}
       {isMediaSection(sectionId) ? (
         <div
           className="rounded-lg border border-dashed bg-card p-4 text-sm text-muted-foreground"

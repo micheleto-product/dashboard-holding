@@ -97,6 +97,7 @@ function LoginScreen({ onLogin }: { onLogin: (u: CorporateUser) => void }) {
   const [tab, setTab] = useState<"entrar" | "criar">("entrar");
   const [holdingName, setHoldingName] = useState("Micheleto Company");
   const [adminName, setAdminName] = useState("Guilherme Micheleto");
+  const [bootstrapKey, setBootstrapKey] = useState("");
   const [localAccounts, setLocalAccounts] = useState<CorporateUser[]>([]);
   useEffect(() => {
     setLocalAccounts(parseAccounts(localStorage.getItem(ACCOUNTS_KEY)));
@@ -173,15 +174,17 @@ function LoginScreen({ onLogin }: { onLogin: (u: CorporateUser) => void }) {
         const res = await fetch(`${SINAL_API_URL}/auth/holding`, {
           method: "POST",
           credentials: "include",
-          headers: { "content-type": "application/json" },
+          headers: { "content-type": "application/json", "x-api-key": bootstrapKey },
           body: JSON.stringify({ holdingName, name: adminName, email, password, role: "owner" }),
         });
         const data = await res.json().catch(() => ({}));
         if (!res.ok || !data.user) throw new Error(data.error || "falha");
         onLogin(normalizeUser({ ...data.user, mode: "api" }));
-      } catch {
+      } catch (err) {
         setError(
-          "Não foi possível criar a conta da holding. Se já existe administrador, entre e crie as outras contas dentro do Sinal.",
+          err instanceof Error && err.message === "bootstrap_key_required"
+            ? "Criação do Dono fechada: informe a chave de criação configurada no servidor. Ela não fica guardada no navegador."
+            : "Não foi possível criar a conta da holding. Se já existe administrador, entre e crie as outras contas dentro do Sinal.",
         );
       } finally {
         setLoading(false);
@@ -306,6 +309,18 @@ function LoginScreen({ onLogin }: { onLogin: (u: CorporateUser) => void }) {
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder="Mínimo 12 caracteres"
+                    className="mt-1"
+                  />
+                  <label className="mt-3 block text-sm font-medium" htmlFor="bootstrap-key">
+                    Chave de criação da holding
+                  </label>
+                  <Input
+                    id="bootstrap-key"
+                    type="password"
+                    autoComplete="off"
+                    value={bootstrapKey}
+                    onChange={(e) => setBootstrapKey(e.target.value)}
+                    placeholder="Chave admin configurada no servidor"
                     className="mt-1"
                   />
                 </>

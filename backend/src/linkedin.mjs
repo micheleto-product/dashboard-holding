@@ -27,8 +27,10 @@ export function buildAuthorizeUrl(config, state) {
 }
 
 async function requestJson(fetchImpl, url, options = {}) {
-  const res = await fetchImpl(url, options);
+  // LinkedIn pendurado não prende o sync (e a promise compartilhada) para sempre.
+  const res = await fetchImpl(url, { ...options, signal: AbortSignal.timeout(10_000) });
   const text = await res.text();
+  if (text.length > 1_000_000) throw new Error("linkedin_response_too_large");
   let body = null;
   try {
     body = text ? JSON.parse(text) : null;

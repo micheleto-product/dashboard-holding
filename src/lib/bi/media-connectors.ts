@@ -2,6 +2,10 @@ export const MEDIA_SECTION_IDS = ["facebook", "instagram", "linkedin", "tiktok"]
 
 export type MediaSectionId = (typeof MEDIA_SECTION_IDS)[number];
 
+/** Página de marca é demonstração, exceto LinkedIn real da Micheleto Growth. */
+export function isDemoSectionPage(brandId: string, sectionId: string): boolean {
+  return !(sectionId === "linkedin" && brandId === LINKEDIN_CONNECTOR.brandId);
+}
 export function isMediaSection(id: string): id is MediaSectionId {
   return (MEDIA_SECTION_IDS as readonly string[]).includes(id);
 }

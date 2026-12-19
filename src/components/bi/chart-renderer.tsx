@@ -21,6 +21,24 @@ import type { CategoryChart, ChartSpec, Series, TimeChart } from "@/lib/bi/types
 
 const c = (n: number) => `var(--chart-${n})`;
 
+/** Resumo textual do gráfico para leitor de tela: valores não ficam só no tooltip. */
+export function chartSummary(spec: ChartSpec): string {
+  if ("series" in spec) {
+    if (!spec.data.length) return `${spec.title || "Gráfico"}: sem dado.`;
+    const parts = spec.series.map((series) => {
+      const values = spec.data
+        .map((row) => row[series.key])
+        .filter((v): v is number => typeof v === "number" && Number.isFinite(v));
+      if (!values.length) return `${series.label}: sem dado`;
+      return `${series.label}: primeiro ${formatValue(values[0]!, spec.format)}, último ${formatValue(values[values.length - 1]!, spec.format)}, maior ${formatValue(Math.max(...values), spec.format)}`;
+    });
+    return `${spec.title || "Gráfico"}. ${parts.join(". ")}.`;
+  }
+  if (!spec.data.length) return `${spec.title || "Gráfico"}: sem dado.`;
+  const top = [...spec.data].sort((a, b) => b.value - a.value)[0]!;
+  return `${spec.title || "Gráfico"}. ${spec.data.length} categorias. Maior: ${top.name}, ${formatValue(top.value, spec.format)}.`;
+}
+
 const axisProps = {
   stroke: "var(--muted-foreground)",
   fontSize: 11,
@@ -63,7 +81,7 @@ export function Legend({ items }: { items: { label: string; color: string }[] })
 
 function TimeChartView({ spec }: { spec: TimeChart }) {
   const tick = (v: number) => formatValue(v, spec.format);
-  const common = { data: spec.data, margin: { top: 14, right: 4, bottom: 0, left: 0 } };
+  const common = { accessibilityLayer: true, data: spec.data, margin: { top: 14, right: 4, bottom: 0, left: 0 } };
   const grid = <CartesianGrid vertical={false} stroke="var(--border)" />;
   const x = <XAxis dataKey="label" {...axisProps} minTickGap={12} />;
   const y = <YAxis {...axisProps} width={spec.format === "currency" ? 80 : 56} tickFormatter={tick} />;
@@ -144,6 +162,7 @@ function TimeChartView({ spec }: { spec: TimeChart }) {
   return (
     <>
       <Legend items={spec.series.map((s) => ({ label: s.label, color: c(s.color) }))} />
+      <p className="sr-only">{chartSummary(spec)}</p>
       <div className="h-64">
         <ResponsiveContainer width="100%" height="100%">
           {chart}
@@ -229,9 +248,10 @@ function CategoryBars({ spec }: { spec: CategoryChart }) {
           ...(hasSecondary ? [{ label: spec.secondaryLabel ?? "", color: c(1) }] : []),
         ]}
       />
+      <p className="sr-only">{chartSummary(spec)}</p>
       <div className="h-64">
         <ResponsiveContainer width="100%" height="100%">
-          <BarChart data={spec.data} layout={horizontal ? "vertical" : "horizontal"} margin={{ top: 14, right: 8, bottom: 0, left: 0 }}>
+          <BarChart accessibilityLayer data={spec.data} layout={horizontal ? "vertical" : "horizontal"} margin={{ top: 14, right: 8, bottom: 0, left: 0 }}>
             <CartesianGrid horizontal={!horizontal} vertical={horizontal} stroke="var(--border)" />
             {horizontal ? (
               <>

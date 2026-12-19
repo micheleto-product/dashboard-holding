@@ -4,7 +4,9 @@ import type { Column, TableSpec } from "@/lib/bi/types";
 import { cn } from "@/lib/utils";
 import { Delta } from "./delta";
 
-function Cell({ col, value }: { col: Column; value: string | number }) {
+function Cell({ col, value }: { col: Column; value: string | number | undefined }) {
+  // Ausência nunca vira zero: célula sem valor é "Sem dado", zero explícito continua zero.
+  if (value === undefined || value === null || value === "") return <>Sem dado</>;
   if (col.format === "status") {
     const tone = col.tones?.[String(value)] ?? "neutral";
     return <Badge variant={tone}>{value}</Badge>;
@@ -27,7 +29,7 @@ export function DataTable({ spec }: { spec: TableSpec }) {
           <article key={i} className="min-w-0 rounded-lg border bg-card p-4">
             {firstCol && (
               <h3 className="text-sm font-semibold break-words">
-                <Cell col={firstCol} value={row[firstCol.key] ?? ""} />
+                <Cell col={firstCol} value={row[firstCol.key]} />
               </h3>
             )}
             <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-3">
@@ -37,7 +39,7 @@ export function DataTable({ spec }: { spec: TableSpec }) {
                     {col.label}
                   </dt>
                   <dd className="num mt-0.5 text-sm font-medium break-words">
-                    <Cell col={col} value={row[col.key] ?? ""} />
+                    <Cell col={col} value={row[col.key]} />
                   </dd>
                 </div>
               ))}
@@ -75,7 +77,7 @@ export function DataTable({ spec }: { spec: TableSpec }) {
                       col.align === "right" && ci > 0 && "text-foreground/90",
                     )}
                   >
-                    <Cell col={col} value={row[col.key] ?? ""} />
+                    <Cell col={col} value={row[col.key]} />
                   </td>
                 ))}
               </tr>

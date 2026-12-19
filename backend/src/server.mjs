@@ -1,12 +1,12 @@
 import { loadConfig, loadDotEnv } from "./config.mjs";
 import { createApp } from "./app.mjs";
-import { Store } from "./store.mjs";
+import { createStore } from "./store.mjs";
 import { startScheduler } from "./sync.mjs";
 import { log } from "./security.mjs";
 
 loadDotEnv(new URL("..", import.meta.url).pathname);
 const config = loadConfig();
-const store = new Store(config.dataDir, config.tokenEncryptionKey);
+const store = createStore(config);
 const server = createApp({ config, store });
 startScheduler({ config, store });
 

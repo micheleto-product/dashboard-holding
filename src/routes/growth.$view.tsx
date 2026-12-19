@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { GrowthCatalog } from "@/components/bi/growth-catalog";
 import { GrowthSelect } from "@/components/bi/growth-controls";
 import { GrowthImport } from "@/components/bi/growth-import";
+import { GrowthExperiments } from "@/components/bi/growth-experiments";
 import { useGrowth } from "@/components/bi/growth-state";
 import { PageHeader, Panel } from "@/components/bi/panel";
 import { Badge } from "@/components/ui/badge";
@@ -105,6 +106,8 @@ function GrowthPage() {
             Quem exporta é administrador, coadministrador ou conta de exportação.
           </p>
         </Panel>
+      ) : view === "experimentos" ? (
+        <GrowthExperiments />
       ) : view === "catalogo" ? (
         <GrowthCatalog />
       ) : view === "importar" ? (

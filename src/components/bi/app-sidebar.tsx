@@ -34,6 +34,7 @@ import {
   canViewBrand,
   canViewSection,
   hasFullAccess,
+  permissionLabel,
 } from "@/lib/bi/auth";
 
 export function BrandMark({ initials, className }: { initials: string; className?: string }) {
@@ -233,11 +234,13 @@ export function AppSidebar() {
       <SidebarFooter className="p-3">
         <div className="flex items-center gap-2.5 rounded-md px-1 py-1">
           <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-accent text-[11px] font-semibold text-accent-foreground">
-            DX
+            {(user?.name ?? "Sinal").split(" ").map((p) => p[0]).slice(0, 2).join("").toUpperCase()}
           </span>
           <div className="grid leading-tight group-data-[collapsible=icon]:hidden">
-            <span className="text-xs font-medium">Diretoria Executiva</span>
-            <span className="text-[11px] text-muted-foreground">Acesso C-Level</span>
+            <span className="text-xs font-medium">{user?.name ?? "Sinal"}</span>
+            <span className="text-[11px] text-muted-foreground">
+              {user ? `${user.roleLabel} · ${permissionLabel(user)}` : "Sem sessão"}
+            </span>
           </div>
         </div>
       </SidebarFooter>

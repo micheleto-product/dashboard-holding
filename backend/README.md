@@ -115,3 +115,8 @@ npm start
 Ver [SECURITY.md](SECURITY.md): autenticação, autorização por empresa,
 OAuth com state de uso único, tokens criptografados, rate limit, headers,
 logs sem segredo e checklist de produção.
+
+# Persistência permanente opcional (Vercel KV/Upstash Redis REST)
+# KV_REST_API_URL=
+# KV_REST_API_TOKEN=
+# Alternativa: UPSTASH_REDIS_REST_URL / UPSTASH_REDIS_REST_TOKEN

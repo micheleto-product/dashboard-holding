@@ -67,8 +67,11 @@ export function dedupeCorporateUsers(users) {
   users.forEach((raw, index) => {
     const user = normalizeCorporateUser(raw);
     const key = `${user.holdingId}:${user.email}`;
+    // Sem bônus por ativo: cópia desativada posterior precisa vencer a ativa
+    // anterior, senão desativar não funciona. Ordem de entrada decide empate:
+    // quem chama coloca a fonte mais nova por último (store depois do ambiente).
     const score = (String(raw.email || "").trim().toLowerCase() === PRIMARY_OWNER_EMAIL ? 100 : 0)
-      + (user.active !== false ? 10 : 0) + index / 1000;
+      + index / 1000;
     const current = byKey.get(key);
     if (!current || score > current.score) byKey.set(key, { user, score });
   });
@@ -125,7 +128,8 @@ export function verifySessionToken(token, secret, users, now = Date.now()) {
   try {
     const data = JSON.parse(Buffer.from(payload, "base64url").toString("utf8"));
     if (data.exp <= now) return null;
-    return dedupeCorporateUsers(users).find((u) => u.id === data.sub) || null;
+    const user = dedupeCorporateUsers(users).find((u) => u.id === data.sub);
+    return user && user.active !== false ? user : null;
   } catch { return null; }
 }
 export function sessionCookie(token, maxAgeSeconds = 8 * 60 * 60) {
@@ -151,13 +155,27 @@ export function canViewChannel(user, sectionId) {
 }
 
 const slugify = (v) => String(v || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
-export function validateAccountInput(input, { actor = null, existing = [], knownBrands = [] } = {}) {
+export function validateAccountInput(input, { actor = null, existing = [], knownBrands = [], allowOwnerEmail = false } = {}) {
   const email = String(input?.email || "").trim().toLowerCase();
   if (String(input?.name || "").trim().length < 2) return "name_required";
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return "email_invalid";
   if (!CORPORATE_ROLES[input?.role]) return "role_invalid";
   if (!ACCESS_LEVELS[input?.accessLevel]) return "access_level_invalid";
   if (actor && !canCreateAccessLevel(actor, input.accessLevel)) return "forbidden_access_level";
+  if (actor) {
+    const a = normalizeCorporateUser(actor);
+    // Dono só nasce no bootstrap/ambiente: conta comum nunca usa alias do Dono,
+    // senão a normalização a promoveria a Dono/admin com visão total.
+    if (!allowOwnerEmail && isOwnerEmail(email)) return "owner_email_reserved";
+    // Quem não é admin não concede cargo de visão total nem escopo além do seu.
+    if (a.accessLevel !== "admin") {
+      if (FULL_ACCESS_ROLES.includes(input.role)) return "forbidden_role";
+      const brandsIn = Array.isArray(input.brands) ? input.brands.map(String) : [];
+      const channelsIn = Array.isArray(input.channels) ? input.channels.map(String) : [];
+      if (!a.brands.includes("*") && brandsIn.some((b) => b === "*" || !a.brands.includes(b))) return "forbidden_scope";
+      if (!a.channels.includes("*") && channelsIn.some((c) => c === "*" || !(a.channels.includes(c) || (a.channels.includes("midias") && ["facebook","instagram","linkedin","tiktok"].includes(c))))) return "forbidden_scope";
+    }
+  }
   const brands = Array.isArray(input.brands) ? input.brands.map(String) : [];
   const channels = Array.isArray(input.channels) ? input.channels.map(String) : [];
   if (!brands.length || brands.some((b) => b !== "*" && knownBrands.length && !knownBrands.includes(b))) return "brands_invalid";

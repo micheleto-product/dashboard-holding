@@ -15,8 +15,8 @@ const encryptionKey = randomBytes(32).toString("base64");
 
 function makeConfig(overrides = {}) {
   return loadConfig({
-    ADMIN_API_KEY: "admin-test-key",
-    VIEWER_API_KEYS: "viewer-key:micheleto-growth",
+    ADMIN_API_KEY: "admin-test-key-com-mais-de-32-caracteres",
+    VIEWER_API_KEYS: "viewer-key-com-mais-de-32-caracteres:micheleto-growth",
     TOKEN_ENCRYPTION_KEY: encryptionKey,
     LINKEDIN_CLIENT_ID: "client-id",
     LINKEDIN_CLIENT_SECRET: "client-secret",
@@ -59,8 +59,8 @@ test("rate limiter bloqueia excesso", () => {
 test("tokens são criptografados em repouso", async () => {
   const config = makeConfig();
   const store = new Store(config.dataDir, config.tokenEncryptionKey);
-  store.saveConnection({ accessToken: "token-secreto", memberName: "Guilherme" });
-  const loaded = store.loadConnection();
+  await store.saveConnection({ accessToken: "token-secreto", memberName: "Guilherme" });
+  const loaded = await store.loadConnection();
   assert.equal(loaded.accessToken, "token-secreto");
   const { readFileSync } = await import("node:fs");
   const rawFile = readFileSync(join(config.dataDir, "connection.json"), "utf8");
@@ -93,24 +93,24 @@ test("API exige autenticação e autorização por empresa", async () => {
     assert.equal(anon.status, 401);
 
     const viewerOk = await fetch(`${base}/api/metrics/linkedin?brand=micheleto-growth`, {
-      headers: { "x-api-key": "viewer-key" },
+      headers: { "x-api-key": "viewer-key-com-mais-de-32-caracteres" },
     });
     assert.equal(viewerOk.status, 200);
     assert.equal(viewerOk.headers.get("x-frame-options"), "DENY");
 
     const viewerForbidden = await fetch(`${base}/api/metrics/linkedin?brand=sinal`, {
-      headers: { "x-api-key": "viewer-key" },
+      headers: { "x-api-key": "viewer-key-com-mais-de-32-caracteres" },
     });
     assert.equal(viewerForbidden.status, 403);
 
     const viewerAdminRoute = await fetch(`${base}/auth/linkedin/start`, {
       method: "POST",
-      headers: { "x-api-key": "viewer-key" },
+      headers: { "x-api-key": "viewer-key-com-mais-de-32-caracteres" },
     });
     assert.equal(viewerAdminRoute.status, 403);
 
     const unknownBrand = await fetch(`${base}/api/metrics/linkedin?brand=../etc`, {
-      headers: { "x-api-key": "admin-test-key" },
+      headers: { "x-api-key": "admin-test-key-com-mais-de-32-caracteres" },
     });
     assert.equal(unknownBrand.status, 400);
   });
@@ -143,7 +143,7 @@ test("fluxo OAuth completo com LinkedIn simulado grava snapshot real da API", as
   await withServer(makeConfig(), fetchImpl, async (base, store) => {
     const start = await fetch(`${base}/auth/linkedin/start`, {
       method: "POST",
-      headers: { "x-api-key": "admin-test-key" },
+      headers: { "x-api-key": "admin-test-key-com-mais-de-32-caracteres" },
     });
     assert.equal(start.status, 200);
     const { authorizeUrl } = await start.json();
@@ -159,7 +159,7 @@ test("fluxo OAuth completo com LinkedIn simulado grava snapshot real da API", as
       { redirect: "manual" },
     );
     assert.equal(callback.status, 302);
-    assert.equal(store.loadConnection().accessToken, "tok");
+    assert.equal((await store.loadConnection()).accessToken, "tok");
 
     // state é de uso único
     const replay = await fetch(
@@ -170,12 +170,12 @@ test("fluxo OAuth completo com LinkedIn simulado grava snapshot real da API", as
 
     const sync = await fetch(`${base}/api/sync/linkedin`, {
       method: "POST",
-      headers: { "x-api-key": "admin-test-key" },
+      headers: { "x-api-key": "admin-test-key-com-mais-de-32-caracteres" },
     });
     assert.equal(sync.status, 200);
 
     const metrics = await fetch(`${base}/api/metrics/linkedin?brand=micheleto-growth`, {
-      headers: { "x-api-key": "viewer-key" },
+      headers: { "x-api-key": "viewer-key-com-mais-de-32-caracteres" },
     });
     const body = await metrics.json();
     assert.equal(body.snapshot.source, "linkedin_api_official");
@@ -218,10 +218,12 @@ test("login corporativo individual com papéis, sessão e logout", async () => {
 });
 
 test("contas da holding: admin cria produção/exportação, coadmin não cria admin", async () => {
-  const config = makeConfig({ SESSION_SECRET: "segredo-de-sessao-teste-123456" });
+  const config = makeConfig({ SESSION_SECRET: "segredo-de-sessao-de-teste-com-32-mais" });
   await withServer(config, fetch, async (base, store) => {
     const post = (path, body, cookie) => fetch(`${base}${path}`, { method: "POST", headers: { "content-type": "application/json", ...(cookie ? { cookie } : {}) }, body: JSON.stringify(body) });
-    const holding = await post("/auth/holding", { holdingName: "Micheleto Company", name: "Guilherme Micheleto", email: "guilherme@empresa.com", password: "senha-admin-forte-123", role: "owner" });
+    const semChave = await post("/auth/holding", { holdingName: "Micheleto Company", name: "Guilherme Micheleto", email: "guilherme@empresa.com", password: "senha-admin-forte-123", role: "owner" });
+    assert.equal(semChave.status, 403);
+    const holding = await fetch(`${base}/auth/holding`, { method: "POST", headers: { "content-type": "application/json", "x-api-key": "admin-test-key-com-mais-de-32-caracteres" }, body: JSON.stringify({ holdingName: "Micheleto Company", name: "Guilherme Micheleto", email: "guilherme@empresa.com", password: "senha-admin-forte-123", role: "owner" }) });
     assert.equal(holding.status, 201);
     const adminData = await holding.json();
     assert.equal(adminData.user.accessLevel, "admin");
@@ -272,7 +274,7 @@ test("contas da holding: admin cria produção/exportação, coadmin não cria a
     const raw = readFileSync(join(config.dataDir, "accounts.json"), "utf8");
     assert.ok(!raw.includes("senha-producao-123"));
     assert.ok(raw.includes("scrypt$"));
-    assert.ok(store.loadAccounts().length >= 5);
+    assert.ok((await store.loadAccounts()).length >= 5);
   });
 });
 
@@ -284,7 +286,7 @@ test("rotas /api/* da Vercel e aliases funcionam na mesma origem", async () => {
   assert.equal(canonicalPath("/accounts"), "/api/accounts");
   assert.equal(canonicalPath("/api/health"), "/health");
   assert.equal(canonicalPath("/api/cron/linkedin"), "/cron/linkedin");
-  const config = makeConfig({ SESSION_SECRET: "segredo-de-teste-longo" });
+  const config = makeConfig({ SESSION_SECRET: "segredo-de-sessao-de-teste-com-32-mais" });
   await withServer(config, fetch, async (base) => {
     const health = await fetch(`${base}/api/health`);
     assert.equal(health.status, 200);
@@ -297,7 +299,7 @@ test("rotas /api/* da Vercel e aliases funcionam na mesma origem", async () => {
     const status = await (await fetch(`${base}/api/auth/status`)).json();
     assert.equal(status.loginConfigured, true);
     assert.equal(status.needsOwnerAccount, true);
-    assert.equal(status.primaryOwnerEmail, "micheleto.ux@outlook.com");
+    assert.equal(status.primaryOwnerEmail, undefined);
   });
 });
 
@@ -311,7 +313,7 @@ test("state OAuth assinado valida entre instâncias e recusa adulteração", asy
 });
 
 test("cron exige CRON_SECRET ou admin, fail-closed", async () => {
-  const config = makeConfig({ CRON_SECRET: "cron-segredo-teste" });
+  const config = makeConfig({ CRON_SECRET: "cron-segredo-de-teste-com-32-mais-caracteres" });
   const fetchImpl = async () => { throw new Error("sem rede no teste"); };
   await withServer(config, fetchImpl, async (base) => {
     const anon = await fetch(`${base}/api/cron/linkedin`);
@@ -349,4 +351,196 @@ test("conta única do Dono: alias antigo vira principal sem duplicar", () => {
   assert.equal(accounts[0].role, "owner");
   assert.equal(accounts[0].accessLevel, "admin");
   assert.ok(authenticateCorporateUser(accounts, PRIMARY_OWNER_EMAIL, "senha-teste-forte-123"));
+});
+
+test("segurança operacional: origem externa não muta e conta desativada perde sessão", async () => {
+  const { createSessionToken, verifySessionToken } = await import("../src/users.mjs");
+  const inactive = normalizeCorporateUser({ id: "inativo", name: "Inativo", email: "inativo@empresa.com", role: "viewer", active: false });
+  const token = createSessionToken(inactive, "segredo-teste");
+  assert.equal(verifySessionToken(token, "segredo-teste", [inactive]), null);
+
+  const config = makeConfig({ SESSION_SECRET: "segredo-de-sessao-de-teste-com-32-mais", FRONTEND_ORIGIN: "https://sinal-tawny.vercel.app" });
+  await withServer(config, fetch, async (base) => {
+    const blocked = await fetch(`${base}/api/auth/login`, {
+      method: "POST",
+      headers: { "content-type": "application/json", origin: "https://evil.example" },
+      body: JSON.stringify({ email: "a@b.com", password: "x" }),
+    });
+    assert.equal(blocked.status, 403);
+    assert.equal((await blocked.json()).error, "origin_not_allowed");
+    const status = await (await fetch(`${base}/api/auth/status`)).json();
+    assert.equal(status.persistence, undefined);
+    assert.equal(status.primaryOwnerEmail, undefined);
+    const detailed = await (await fetch(`${base}/api/auth/status`, { headers: { "x-api-key": "admin-test-key-com-mais-de-32-caracteres" } })).json();
+    assert.equal(detailed.persistence, "local-file");
+    assert.equal(typeof detailed.linkedinConfigured, "boolean");
+  });
+});
+
+
+test("KV permanente opcional guarda contas e token criptografado", async () => {
+  const { KvStore, createStore } = await import("../src/store.mjs");
+  const memory = new Map();
+  const fetchImpl = async (_url, init) => {
+    const [cmd, key, value] = JSON.parse(init.body);
+    if (cmd === "SET") memory.set(key, value);
+    return new Response(JSON.stringify({ result: cmd === "GET" ? memory.get(key) ?? null : "OK" }), { status: 200, headers: { "content-type": "application/json" } });
+  };
+  const kv = new KvStore({ url: "https://kv.example", token: "kv-token", encryptionKeyB64: encryptionKey, fetchImpl });
+  await kv.saveAccounts([{ id: "dono", email: PRIMARY_OWNER_EMAIL }]);
+  assert.equal((await kv.loadAccounts())[0].id, "dono");
+  await kv.saveConnection({ accessToken: "token-kv-secreto", memberName: "Guilherme" });
+  assert.equal((await kv.loadConnection()).accessToken, "token-kv-secreto");
+  assert.ok(![...memory.values()].join(" ").includes("token-kv-secreto"));
+  const config = loadConfig({ KV_REST_API_URL: "https://kv.example", KV_REST_API_TOKEN: "x", TOKEN_ENCRYPTION_KEY: encryptionKey });
+  assert.equal(config.persistence, "kv-permanent");
+  assert.ok(createStore(config, fetchImpl) instanceof KvStore);
+});
+
+test("co-admin não escala para Dono nem concede escopo além do seu", async () => {
+  const { validateAccountInput } = await import("../src/users.mjs");
+  const coAdmin = normalizeCorporateUser({ id: "co", name: "Co", email: "co@empresa.com", role: "marketing-director", accessLevel: "co-admin", brands: ["sinal"], channels: ["midias"] });
+  const base = { name: "Pessoa X", password: "senha-forte-12345", accessLevel: "viewer", brands: ["sinal"], channels: ["midias"] };
+  assert.equal(validateAccountInput({ ...base, email: "micheleto.mkt@outlook.com", role: "channel-manager" }, { actor: coAdmin, knownBrands: ["sinal"] }), "owner_email_reserved");
+  assert.equal(validateAccountInput({ ...base, email: "x@empresa.com", role: "owner" }, { actor: coAdmin, knownBrands: ["sinal"] }), "forbidden_role");
+  assert.equal(validateAccountInput({ ...base, email: "x@empresa.com", role: "channel-manager", brands: ["*"] }, { actor: coAdmin, knownBrands: ["sinal"] }), "forbidden_scope");
+  assert.equal(validateAccountInput({ ...base, email: "x@empresa.com", role: "channel-manager", channels: ["*"] }, { actor: coAdmin, knownBrands: ["sinal"] }), "forbidden_scope");
+  assert.equal(validateAccountInput({ ...base, email: "x@empresa.com", role: "channel-manager" }, { actor: coAdmin, knownBrands: ["sinal"] }), null);
+});
+
+test("desativado no store vence ativo do ambiente e rate limiter não zera", () => {
+  const hash = hashPassword("senha-forte-12345");
+  const envUser = { id: "u1", name: "U", email: "u@empresa.com", role: "channel-manager", accessLevel: "viewer", brands: ["sinal"], channels: ["midias"], active: true, passwordHash: hash };
+  const storedOff = { ...envUser, active: false };
+  const users = dedupeCorporateUsers([envUser, storedOff]);
+  assert.equal(users[0].active, false);
+  assert.equal(authenticateCorporateUser(users, "u@empresa.com", "senha-forte-12345"), null);
+  const limiter = new RateLimiter({ limit: 1, windowMs: 60_000, maxKeys: 5 });
+  assert.equal(limiter.check("login", 0).ok, true);
+  assert.equal(limiter.check("login", 1).ok, false);
+  for (let i = 0; i < 20; i++) limiter.check(`outra-${i}`, 2);
+  assert.ok(limiter.hits.size <= 5);
+});
+
+test("segredo curto não configura login e KV http não vira permanente", () => {
+  const weak = loadConfig({ SESSION_SECRET: "x", ADMIN_API_KEY: "curta", PERSISTENCE_MODE: "kv-permanent" });
+  assert.equal(weak.sessionSecret, "");
+  assert.equal(weak.adminApiKey, "");
+  assert.notEqual(weak.persistence, "kv-permanent");
+  const httpKv = loadConfig({ KV_REST_API_URL: "http://kv.example", KV_REST_API_TOKEN: "x" });
+  assert.equal(httpKv.kv.url, "");
+  assert.notEqual(httpKv.persistence, "kv-permanent");
+});
+
+test("bootstrap do Dono não reabre em KV permanente sem chave admin forte", async () => {
+  const config = makeConfig({
+    ADMIN_API_KEY: "curta",
+    SESSION_SECRET: "sessao-teste-com-mais-de-32-caracteres",
+    KV_REST_API_URL: "https://kv.example.com",
+    KV_REST_API_TOKEN: "token-kv-teste",
+  });
+  assert.equal(config.persistence, "kv-permanent");
+  assert.equal(config.adminApiKey, "");
+  await withServer(config, fetch, async (base) => {
+    const res = await fetch(`${base}/auth/holding`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        name: "Invasor", email: "invasor@example.com",
+        password: "senha-longa-de-teste-123", holdingName: "Holding Invasora",
+      }),
+    });
+    assert.equal(res.status, 403);
+    assert.equal((await res.json()).error, "bootstrap_key_required");
+  });
+  // Chave de leitura fraca também não configura acesso.
+  const { parseViewerKeys } = await import("../src/config.mjs");
+  assert.deepEqual(parseViewerKeys("fraca:sinal"), []);
+  assert.equal(parseViewerKeys("viewer-key-com-mais-de-32-caracteres:sinal").length, 1);
+});
+
+test("contas corrompidas fecham com 503 e não reabrem bootstrap", async () => {
+  const config = makeConfig({ SESSION_SECRET: "sessao-teste-com-mais-de-32-caracteres" });
+  const { writeFileSync } = await import("node:fs");
+  writeFileSync(join(config.dataDir, "accounts.json"), JSON.stringify({ dono: true }));
+  await withServer(config, fetch, async (base) => {
+    const status = await fetch(`${base}/auth/status`);
+    assert.equal(status.status, 503);
+    assert.equal((await status.json()).error, "store_corrupt");
+  });
+  writeFileSync(join(config.dataDir, "accounts.json"), JSON.stringify([null]));
+  await withServer(config, fetch, async (base) => {
+    assert.equal((await fetch(`${base}/auth/status`)).status, 503);
+  });
+});
+
+test("criações concorrentes de conta não se apagam (mutex por instância)", async () => {
+  const config = makeConfig({ SESSION_SECRET: "sessao-teste-com-mais-de-32-caracteres" });
+  const inner = new Store(config.dataDir, config.tokenEncryptionKey);
+  const slowStore = {
+    loadConnection: () => inner.loadConnection(),
+    saveConnection: (c) => inner.saveConnection(c),
+    clearConnection: () => inner.clearConnection(),
+    appendSnapshot: (b, s) => inner.appendSnapshot(b, s),
+    latestSnapshot: (b) => inner.latestSnapshot(b),
+    snapshotHistory: (b, l) => inner.snapshotHistory(b, l),
+    loadAccounts: async () => {
+      const list = await inner.loadAccounts();
+      await new Promise((r) => setTimeout(r, 40));
+      return list;
+    },
+    saveAccounts: (a) => inner.saveAccounts(a),
+  };
+  const server = createApp({ config, store: slowStore, fetchImpl: fetch });
+  await new Promise((resolve) => server.listen(0, resolve));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  try {
+    const holding = await fetch(`${base}/auth/holding`, {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-api-key": "admin-test-key-com-mais-de-32-caracteres" },
+      body: JSON.stringify({
+        name: "Guilherme Micheleto", email: PRIMARY_OWNER_EMAIL,
+        password: "senha-longa-de-teste-123", holdingName: "Micheleto Company",
+      }),
+    });
+    assert.equal(holding.status, 201);
+    const cookie = holding.headers.get("set-cookie").split(";")[0];
+    const create = (email) =>
+      fetch(`${base}/api/accounts`, {
+        method: "POST",
+        headers: { "content-type": "application/json", cookie },
+        body: JSON.stringify({
+          name: email, email, password: "senha-longa-de-teste-123",
+          role: "channel-manager", accessLevel: "viewer", brands: ["sinal"], channels: ["email"],
+        }),
+      });
+    const [a, b] = await Promise.all([create("a@empresa.com"), create("b@empresa.com")]);
+    assert.equal(a.status, 201);
+    assert.equal(b.status, 201);
+    const emails = (await inner.loadAccounts()).map((u) => u.email).sort();
+    assert.deepEqual(emails, ["a@empresa.com", "b@empresa.com", PRIMARY_OWNER_EMAIL].sort());
+  } finally {
+    server.close();
+  }
+});
+
+test("fetch externo leva timeout para não travar sync nem KV", async () => {
+  const { fetchUserInfo } = await import("../src/linkedin.mjs");
+  let seenSignal = null;
+  await fetchUserInfo("token", async (_url, options) => {
+    seenSignal = options.signal;
+    return { ok: true, status: 200, text: async () => JSON.stringify({ name: "Guilherme" }) };
+  });
+  assert.ok(seenSignal instanceof AbortSignal);
+  const { KvStore } = await import("../src/store.mjs");
+  let kvSignal = null;
+  const kv = new KvStore({
+    url: "https://kv.example.com", token: "t", encryptionKeyB64: encryptionKey,
+    fetchImpl: async (_url, options) => {
+      kvSignal = options.signal;
+      return { ok: true, status: 200, text: async () => JSON.stringify({ result: null }) };
+    },
+  });
+  assert.deepEqual(await kv.loadAccounts(), []);
+  assert.ok(kvSignal instanceof AbortSignal);
 });

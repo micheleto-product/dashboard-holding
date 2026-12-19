@@ -14,6 +14,8 @@ export function loadDotEnv(dir = process.cwd()) {
   }
 }
 
+/** Segredo curto não configura nada: fail-closed em vez de sessão forjável. */
+const strongSecret = (v) => (typeof v === "string" && v.length >= 32 ? v : "");
 const int = (v, fallback) => {
   const n = Number.parseInt(v ?? "", 10);
   return Number.isFinite(n) && n > 0 ? n : fallback;
@@ -44,7 +46,7 @@ export function loadConfig(env = process.env) {
       organizationId: env.LINKEDIN_ORGANIZATION_ID || "",
     },
     tokenEncryptionKey: env.TOKEN_ENCRYPTION_KEY || "",
-    adminApiKey: env.ADMIN_API_KEY || "",
+    adminApiKey: strongSecret(env.ADMIN_API_KEY),
     // Chaves de leitura por empresa: "chave:empresa1,empresa2;outra:empresa3"
     // Admin usa ADMIN_API_KEY e enxerga todas. Segredos só via ambiente.
     viewerKeys: parseViewerKeys(env.VIEWER_API_KEYS || ""),
@@ -54,9 +56,26 @@ export function loadConfig(env = process.env) {
     // até ligar um banco gratuito. Nunca fingir persistência que não existe.
     dataDir: env.DATA_DIR || (onVercel ? "/tmp/sinal-data" : "./data"),
     trustProxy: env.TRUST_PROXY === "true" || onVercel,
-    cronSecret: env.CRON_SECRET || "",
-    sessionSecret: env.SESSION_SECRET || "",
+    cronSecret: strongSecret(env.CRON_SECRET),
+    sessionSecret: strongSecret(env.SESSION_SECRET),
     corporateUsers: parseCorporateUsers(env.CORPORATE_USERS_JSON || ""),
+    kv: (() => {
+      const url = env.KV_REST_API_URL || env.UPSTASH_REDIS_REST_URL || "";
+      const token = env.KV_REST_API_TOKEN || env.UPSTASH_REDIS_REST_TOKEN || "";
+      // Token do KV nunca trafega em http claro (localhost de teste é exceção).
+      const safe = /^https:\/\//.test(url) || /^http:\/\/(localhost|127\.0\.0\.1)(:|$)/.test(url);
+      return safe && token ? { url, token } : { url: "", token: "" };
+    })(),
+    // Persistência derivada só da presença real do KV, nunca de rótulo manual.
+    persistence:
+      (env.KV_REST_API_URL || env.UPSTASH_REDIS_REST_URL) &&
+      (env.KV_REST_API_TOKEN || env.UPSTASH_REDIS_REST_TOKEN) &&
+      (/^https:\/\//.test(env.KV_REST_API_URL || env.UPSTASH_REDIS_REST_URL || "") ||
+        /^http:\/\/(localhost|127\.0\.0\.1)(:|$)/.test(env.KV_REST_API_URL || env.UPSTASH_REDIS_REST_URL || ""))
+        ? "kv-permanent"
+        : onVercel
+          ? "serverless-ephemeral"
+          : "local-file",
   };
   config.missingForOAuth = [
     ["LINKEDIN_CLIENT_ID", config.linkedin.clientId],
@@ -77,7 +96,8 @@ export function parseViewerKeys(raw) {
     .filter(Boolean)
     .map((part) => {
       const idx = part.indexOf(":");
-      if (idx < 1) return null;
+      // Chave de leitura fraca não configura acesso: mesmo piso dos segredos.
+      if (idx < 32) return null;
       return {
         key: part.slice(0, idx),
         brands: part

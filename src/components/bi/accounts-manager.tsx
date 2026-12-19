@@ -47,6 +47,7 @@ export function AccountsManager() {
   const { user } = useAuth();
   const [localAccounts, setLocalAccounts] = useState<CorporateUser[]>([]);
   const [apiAccounts, setApiAccounts] = useState<CorporateUser[] | null>(null);
+  const [apiError, setApiError] = useState(false);
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [role, setRole] = useState<CorporateRole>("channel-manager");
@@ -56,6 +57,14 @@ export function AccountsManager() {
   const [tempPassword, setTempPassword] = useState("");
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+  const [systemStatus, setSystemStatus] = useState<{
+    loginConfigured?: boolean;
+    ownerAccountExists?: boolean;
+    persistence?: string;
+    linkedinConfigured?: boolean;
+    linkedinMissingConfig?: string[];
+    redirectUri?: string | null;
+  } | null>(null);
 
   useEffect(() => {
     setLocalAccounts(parseAccounts(localStorage.getItem(ACCOUNTS_KEY)));
@@ -69,12 +78,23 @@ export function AccountsManager() {
           setApiAccounts(
             d.accounts.map((u: CorporateUser) => normalizeUser({ ...u, mode: "api" })),
           );
+        else setApiError(true);
       })
-      .catch(() => {});
+      .catch(() => setApiError(true));
   }, [user]);
+
+  useEffect(() => {
+    if (!SINAL_API_URL) return;
+    fetch(`${SINAL_API_URL}/auth/status`, { credentials: "include" })
+      .then(async (r) => (r.ok ? setSystemStatus(await r.json()) : undefined))
+      .catch(() => {});
+  }, []);
 
   const accounts = useMemo(() => {
     if (!user) return [];
+    // Modo API nunca cai para contas de apresentação: carregando ou erro,
+    // a lista fica vazia com aviso, sem operar sobre conta fictícia.
+    if (user.mode === "api") return apiAccounts ? dedupeAccounts(apiAccounts) : [];
     if (apiAccounts) return dedupeAccounts(apiAccounts);
     const seed = PRESENTATION_USERS.filter((u) => u.holdingId === user.holdingId);
     const mine = localAccounts.filter((u) => u.holdingId === user.holdingId);
@@ -223,6 +243,43 @@ export function AccountsManager() {
           <Badge variant="success">{ACCESS_LEVEL_LABELS[normalizeUser(user).accessLevel]}</Badge>
         }
       />
+
+      {user.mode === "api" && !apiAccounts && (
+        <p role="status" className="rounded-lg border bg-card p-4 text-sm">
+          {apiError
+            ? "Não foi possível carregar as contas reais do servidor. Nenhuma conta de apresentação foi mostrada no lugar."
+            : "Carregando contas reais do servidor..."}
+        </p>
+      )}
+      {systemStatus && (
+        <Panel
+          title="Status operacional e segurança"
+          subtitle="Leitura honesta do ambiente publicado, sem expor segredo"
+        >
+          <div className="grid gap-3 text-sm md:grid-cols-3">
+            <p className="rounded-lg border bg-card p-3">
+              <strong>Login real:</strong>{" "}
+              {systemStatus.loginConfigured ? "ativo" : "aguardando variáveis seguras"} · Dono{" "}
+              {systemStatus.ownerAccountExists ? "criado" : "ainda não criado"}
+            </p>
+            <p className="rounded-lg border bg-card p-3">
+              <strong>Persistência:</strong>{" "}
+              {systemStatus.persistence === "serverless-ephemeral"
+                ? "temporária no plano gratuito; ligar banco gratuito para contas permanentes"
+                : systemStatus.persistence === "kv-permanent"
+                  ? "permanente via KV"
+                  : "arquivo local do servidor"}
+            </p>
+            <p className="rounded-lg border bg-card p-3 break-words">
+              <strong>LinkedIn API:</strong>{" "}
+              {systemStatus.linkedinConfigured
+                ? "credenciais configuradas"
+                : `pendente: ${(systemStatus.linkedinMissingConfig ?? []).join(", ") || "configuração"}`}
+              {systemStatus.redirectUri ? ` · Redirect: ${systemStatus.redirectUri}` : ""}
+            </p>
+          </div>
+        </Panel>
+      )}
 
       <div className="flex flex-wrap gap-2" aria-label="Modelos rápidos de conta">
         <Button

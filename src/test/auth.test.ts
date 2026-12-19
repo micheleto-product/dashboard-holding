@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { PRESENTATION_USERS, PRIMARY_OWNER_EMAIL, canViewBrand, canViewSection, dedupeAccounts, normalizeUser, parseAccounts, parseSession, resolveApiUrl } from "@/lib/bi/auth";
+import { scopeDatasetForUser } from "@/lib/bi/growth-data";
+import { formatDelta, formatValue } from "@/lib/bi/format";
 
 describe("login corporativo", () => {
   it("tem dono, VP, diretor de marketing e C-Levels individuais", () => {
@@ -164,5 +166,38 @@ describe("conta única do Dono", () => {
     expect(accounts).toHaveLength(1);
     expect(accounts[0]).toMatchObject({ id: "guilherme-owner", name: "Guilherme Micheleto", email: PRIMARY_OWNER_EMAIL, role: "owner", accessLevel: "admin" });
     expect(parseAccounts(JSON.stringify([alias, owner]))).toHaveLength(1);
+  });
+});
+
+describe("escopo do dataset na origem", () => {
+  it("gestor de mídias de uma empresa não recebe fato nem receita fora do escopo", () => {
+    const gestor = {
+      ...PRESENTATION_USERS.find((u) => u.id === "gestor-midias")!,
+      brands: ["sinal"],
+    };
+    const fact = (brandId: string, channelId: string) => ({
+      date: "2026-12-16", brandId, channelId, subchannelId: "s1", platform: "Teste",
+      nature: "orgânico" as const, campaign: "Teste", metricId: "leads", value: 10,
+      source: "teste", version: "teste",
+    });
+    const scoped = scopeDatasetForUser(
+      {
+        facts: [fact("sinal", "sociais"), fact("sinal", "paga"), fact("nexo", "sociais")],
+        revenue: [{ date: "2026-12-16", brandId: "sinal", value: 1000, source: "CRM" }],
+        mode: "import", version: "teste",
+      },
+      gestor,
+    );
+    expect(scoped.facts).toHaveLength(1);
+    expect(scoped.facts[0]).toMatchObject({ brandId: "sinal", channelId: "sociais" });
+    // Receita sem canal não vaza total para conta restrita a canal.
+    expect(scoped.revenue).toEqual([]);
+    expect(scopeDatasetForUser({ facts: [fact("sinal", "sociais")], revenue: [], mode: "sample", version: "t" }, null).facts).toEqual([]);
+  });
+  it("ausência não vira zero na formatação", () => {
+    expect(formatValue(Number.NaN, "currency")).toBe("Sem dado");
+    expect(formatValue(Number.POSITIVE_INFINITY, "percent")).toBe("Sem dado");
+    expect(formatDelta(Number.NaN)).toBe("Sem dado");
+    expect(formatValue(0, "currency")).toContain("0");
   });
 });

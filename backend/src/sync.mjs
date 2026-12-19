@@ -13,7 +13,7 @@ export const LINKEDIN_BRAND = "micheleto-growth";
  * honestamente em vez de inventar número.
  */
 export async function syncLinkedIn({ config, store, fetchImpl = fetch }) {
-  const connection = store.loadConnection();
+  const connection = await store.loadConnection();
   const fetchedAt = new Date().toISOString();
   if (!connection?.accessToken) {
     return { ok: false, reason: "not_connected", fetchedAt };
@@ -74,11 +74,11 @@ export async function syncLinkedIn({ config, store, fetchImpl = fetch }) {
     snapshot.metrics = metrics;
     Object.assign(snapshot.errors, errors);
     if (connection.organizationUrn !== organizationUrn) {
-      store.saveConnection({ ...connection, organizationUrn });
+      await store.saveConnection({ ...connection, organizationUrn });
     }
   }
 
-  store.appendSnapshot(LINKEDIN_BRAND, snapshot);
+  await store.appendSnapshot(LINKEDIN_BRAND, snapshot);
   log("info", "sync linkedin concluído", {
     brand: LINKEDIN_BRAND,
     errors: Object.keys(snapshot.errors).join(",") || "none",

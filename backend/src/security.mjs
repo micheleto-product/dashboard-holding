@@ -36,21 +36,30 @@ export function canAccessBrand(auth, brand) {
   return Boolean(auth) && (auth.brands.includes("*") || auth.brands.includes(brand));
 }
 
-/** Rate limit em memória por IP+rota (janela fixa). */
+/** Rate limit em memória por IP+rota (janela fixa), mapa limitado.
+ * Nunca limpa tudo: atacante não zera o próprio bloqueio criando chaves.
+ * Cheio, expulsa a entrada mais antiga; chave existente mantém o contador. */
 export class RateLimiter {
-  constructor({ limit = 60, windowMs = 60_000 } = {}) {
+  constructor({ limit = 60, windowMs = 60_000, maxKeys = 10_000 } = {}) {
     this.limit = limit;
     this.windowMs = windowMs;
+    this.maxKeys = maxKeys;
     this.hits = new Map();
   }
   check(key, now = Date.now()) {
     const entry = this.hits.get(key);
     if (!entry || now - entry.start >= this.windowMs) {
+      if (!entry && this.hits.size >= this.maxKeys) {
+        // Expulsa expiradas primeiro; se nada expirou, a mais antiga sai,
+        // mas quem já está bloqueado continua no mapa até expirar a janela
+        // dele ser a mais antiga de todas.
+        for (const [k, v] of this.hits) if (now - v.start >= this.windowMs) this.hits.delete(k);
+        if (this.hits.size >= this.maxKeys) this.hits.delete(this.hits.keys().next().value);
+      }
       this.hits.set(key, { start: now, count: 1 });
       return { ok: true, remaining: this.limit - 1 };
     }
     entry.count += 1;
-    if (this.hits.size > 10_000) this.hits.clear();
     return { ok: entry.count <= this.limit, remaining: Math.max(0, this.limit - entry.count) };
   }
 }

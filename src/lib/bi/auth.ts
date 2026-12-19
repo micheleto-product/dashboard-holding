@@ -350,6 +350,9 @@ export function hasFullAccess(user: CorporateUser | null): boolean {
     (FULL_ACCESS_ROLES.includes(user!.role) || user!.channels?.includes("*"))
   );
 }
+/** Resumo da holding soma todos os canais: só visão total. Gestor de canal
+ * vê o escopo dele, nunca o consolidado por URL direta. */
+export const canViewHoldingSummary = (user: CorporateUser | null) => hasFullAccess(user);
 export const canManageAccounts = (user: CorporateUser | null) =>
   Boolean(user) &&
   user!.active !== false &&

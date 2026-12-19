@@ -2,6 +2,7 @@ import {
   BookOpen,
   BriefcaseBusiness,
   FileSpreadsheet,
+  FlaskConical,
   Grid3X3,
   Layers3,
   LayoutDashboard,
@@ -83,6 +84,13 @@ export const GROWTH_NAVIGATION: NavigationItem[] = [
     description: "CSV validado para substituir a demonstração",
     icon: Upload,
     target: { kind: "growth", view: "importar" },
+  },
+  {
+    id: "growth-experimentos",
+    title: "Experimentos e decisões",
+    description: "Hipótese, critério, aprendizado e decisão",
+    icon: FlaskConical,
+    target: { kind: "growth", view: "experimentos" },
   },
   {
     id: "growth-relatorios",

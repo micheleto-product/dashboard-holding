@@ -3,6 +3,8 @@ import { useEffect, useRef, useState } from "react";
 import { ArrowUp, Lightbulb, Mic, Sparkles, Square } from "lucide-react";
 import { useAppState } from "@/components/bi/app-state";
 import { useGrowth } from "@/components/bi/growth-state";
+import { useAuth } from "@/components/bi/auth-state";
+import { canUseAssistant } from "@/lib/bi/auth";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { answer, type AssistantReply } from "@/lib/bi/assistant";
@@ -59,6 +61,7 @@ const SUGGESTIONS = [
 function AssistantPage() {
   const { period } = useAppState();
   const { dataset } = useGrowth();
+  const { user } = useAuth();
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState("");
   const [thinking, setThinking] = useState(false);
@@ -226,6 +229,18 @@ function AssistantPage() {
   };
 
   const empty = messages.length === 0;
+  // Produção só vê números do canal: assistente barrado também por URL direta.
+  if (!canUseAssistant(user)) {
+    return (
+      <div className="mx-auto max-w-3xl px-4 py-10 md:px-6">
+        <h1 className="text-2xl font-semibold tracking-tight">Assistente IA Executivo</h1>
+        <p className="mt-2 text-sm text-muted-foreground">
+          Sua conta é de produção: só vê os números do canal liberado, sem assistente, relatórios
+          ou exportação. Fale com o administrador da holding se precisar de outro acesso.
+        </p>
+      </div>
+    );
+  }
 
   return (
     <div className="mx-auto flex h-[calc(100svh-3.5rem)] max-w-3xl flex-col px-4 md:px-6">

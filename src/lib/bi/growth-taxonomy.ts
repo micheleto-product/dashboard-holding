@@ -66,7 +66,7 @@ export const METRICS: Metric[] = [
   ratio('retencao','Retenção','retencao','percent','retidos','elegiveis'),
   ratio('cobertura','Cobertura de UTM','dados','percent','utm','leads'),
 ];
-export const VIEWS = [{ id:'pilares', name:'Por pilar' },{ id:'canais', name:'Por canal' },{ id:'plataformas', name:'Por plataforma' },{ id:'mapa', name:'Mapa canal × pilar' },{ id:'catalogo', name:'Catálogo e métricas' },{ id:'importar', name:'Importação universal' },{ id:'relatorios', name:'Construtor de relatórios' }] as const;
+export const VIEWS = [{ id:'pilares', name:'Por pilar' },{ id:'canais', name:'Por canal' },{ id:'plataformas', name:'Por plataforma' },{ id:'mapa', name:'Mapa canal × pilar' },{ id:'catalogo', name:'Catálogo e métricas' },{ id:'importar', name:'Importação universal' },{ id:'relatorios', name:'Construtor de relatórios' },{ id:'experimentos', name:'Experimentos e decisões' }] as const;
 export const ATTRIBUTION_MODELS = ['Último clique não direto','Primeiro toque','Linear'] as const;
 export type AttributionModel = typeof ATTRIBUTION_MODELS[number];
 export function channelFromMedium(medium: string): string {
