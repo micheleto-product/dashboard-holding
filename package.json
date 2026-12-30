@@ -5,8 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite dev",
-    "build": "node scripts/generate-brand-assets.mjs && vite build",
-    "build:pages": "node scripts/generate-brand-assets.mjs && GITHUB_PAGES=true vite build && node scripts/prepare-pages.mjs",
+    "build": "node scripts/generate-brand-assets.mjs && node scripts/generate-seo.mjs && vite build",
+    "build:pages": "node scripts/generate-brand-assets.mjs && node scripts/generate-seo.mjs && GITHUB_PAGES=true vite build && node scripts/prepare-pages.mjs",
     "build:dev": "vite build --mode development",
     "typecheck": "tsc --noEmit",
     "preview": "vite preview",
@@ -14,7 +14,8 @@
     "format": "prettier --write .",
     "test": "vitest run",
     "test:watch": "vitest",
-    "brand:assets": "node scripts/generate-brand-assets.mjs"
+    "brand:assets": "node scripts/generate-brand-assets.mjs",
+    "seo": "node scripts/generate-seo.mjs"
   },
   "overrides": {
     "rolldown": "1.2.1"

@@ -81,7 +81,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     localStorage.removeItem(SESSION_KEY);
     setUser(null);
     if (SINAL_API_URL)
-      fetch(`${SINAL_API_URL}/auth/logout`, { method: "POST", credentials: "include" }).catch(
+      fetch(`${SINAL_API_URL}/auth/logout`, { method: "POST", credentials: "include", headers: { "content-type": "application/json" }, body: "{}" }).catch(
         () => {},
       );
   }, []);
@@ -424,7 +424,8 @@ function LoginScreen({ onLogin }: { onLogin: (u: CorporateUser) => void }) {
                 <ShieldCheck className="h-4 w-4 shrink-0 text-primary" /> Senha nunca fica no
                 código. Produção valida no back-end com hash e sessão segura.{" "}
                 <a className="underline" href="privacidade.html">Privacidade</a> ·{" "}
-                <a className="underline" href="termos.html">Termos</a>
+                <a className="underline" href="termos.html">Termos</a> ·{" "}
+                <a className="underline" href="artigos/">Artigos de Growth</a>
               </p>
             </form>
           )}
