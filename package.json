@@ -5,15 +5,16 @@
   "type": "module",
   "scripts": {
     "dev": "vite dev",
-    "build": "vite build",
-    "build:pages": "GITHUB_PAGES=true vite build && node scripts/prepare-pages.mjs",
+    "build": "node scripts/generate-brand-assets.mjs && vite build",
+    "build:pages": "node scripts/generate-brand-assets.mjs && GITHUB_PAGES=true vite build && node scripts/prepare-pages.mjs",
     "build:dev": "vite build --mode development",
     "typecheck": "tsc --noEmit",
     "preview": "vite preview",
     "lint": "eslint .",
     "format": "prettier --write .",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "brand:assets": "node scripts/generate-brand-assets.mjs"
   },
   "overrides": {
     "rolldown": "1.2.1"

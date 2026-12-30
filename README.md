@@ -1,4 +1,8 @@
-# Sinal · Micheleto Company
+<p align="center">
+  <img src="public/brand/sinal-logo-light-bg.svg" alt="Sinal · Growth Intelligence" width="520">
+</p>
+
+# Sinal · Growth Intelligence
 
 Produto da Micheleto Company em produção aberta, ainda sem lançamento comercial.
 Recebe dados dos canais de marketing e devolve leitura de Growth para decidir
@@ -7,13 +11,18 @@ verba: onde manter, onde cortar e o que testar.
 - Produção: https://sinal-tawny.vercel.app
 - Reserva/apresentação: https://micheleto-product.github.io/dashboard-holding/
 - Plano e estado das frentes: `roadmap.md`
-- Identidade: paleta azul profundo `#07182E`, azul sinal `#1D6FE0` e verde
-  leve `#7FE3B1`; Sora em títulos e números de decisão, Inter em texto e
-  interface (Brand Guideline Sinal, 19/12/2026).
+- Identidade própria (30/12/2026): quatro barras de sinal ascendentes
+  ligadas por uma linha de decisão, com nó de decisão e ponto de sinal no
+  pico, sem o M da Micheleto Company. Paleta azul profundo `#07182E`, azul
+  sinal `#1D6FE0`, ciano `#22B8CF` e verde leve `#7FE3B1`; Sora em títulos
+  e números de decisão, Inter em texto e interface. Arquivos e regras de
+  uso em `public/brand/`; regenerar os raster com
+  `npm run brand:assets`.
 
 ## Instalável (PWA)
 
-Manifest, ícone maskable e service worker em `public/` deixam o Sinal
+Manifest com PNG 192/512 e maskable, splash, favicon e service worker em
+`public/` deixam o Sinal
 instalável no celular e pronto para empacotar (TWA/Capacitor) quando houver
 conta de desenvolvedor. O service worker é network-first e nunca cacheia
 dado, API ou sessão: sem rede, mostra página offline honesta.

@@ -36,3 +36,14 @@ backend/.env
 backend/data/
 
 .vercel/
+
+# Raster da identidade do Sinal: gerado no build por
+# scripts/generate-brand-assets.mjs (binário não sobe pelo conector)
+public/icon-192.png
+public/icon-512.png
+public/icon-maskable-512.png
+public/apple-touch-icon.png
+public/og-image.png
+public/splash-*.png
+public/brand/*.png
+public/favicon.ico
