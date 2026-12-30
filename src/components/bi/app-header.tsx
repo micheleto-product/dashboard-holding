@@ -72,11 +72,11 @@ export function AppHeader() {
                 variant="outline"
                 size="sm"
                 className="bg-card px-2 sm:px-3"
-                aria-label="Configurações de API e integrações"
+                aria-label="Conectar contas"
               >
                 <PlugZap className="text-primary" />
-                <span className="hidden lg:inline">Configurações de API & Integrações</span>
-                <span className="hidden sm:inline lg:hidden">Integrações</span>
+                <span className="hidden lg:inline">Conectar contas</span>
+                <span className="hidden sm:inline lg:hidden">Conectar</span>
               </Button>
             }
           />

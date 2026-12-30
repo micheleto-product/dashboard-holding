@@ -26,7 +26,8 @@ describe("onboarding guiado", () => {
     expect(MICHELETO_GROWTH_ACCOUNTS.length).toBeGreaterThanOrEqual(10);
     for (const account of MICHELETO_GROWTH_ACCOUNTS) {
       expect(account.statusLabel).not.toMatch(/conectado ao Sinal$/);
-      expect(account.why.length).toBeGreaterThan(20);
+      expect(account.info.length).toBeLessThanOrEqual(30);
+      expect(account.statusLabel.length).toBeLessThanOrEqual(24);
     }
     const ids = MICHELETO_GROWTH_ACCOUNTS.map((a) => a.id);
     expect(ids).toContain("linkedin");
@@ -50,7 +51,12 @@ describe("onboarding guiado", () => {
     expect(parseOnboarding(null)).toEqual(DEFAULT_ONBOARDING);
     expect(parseOnboarding("{quebrado")).toEqual(DEFAULT_ONBOARDING);
     const parsed = parseOnboarding(
-      JSON.stringify({ holdingName: "X", brands: [], completedSteps: ["holding", "nada"], skipped: true }),
+      JSON.stringify({
+        holdingName: "X",
+        brands: [],
+        completedSteps: ["holding", "nada"],
+        skipped: true,
+      }),
     );
     expect(parsed.brands).toEqual(["Micheleto Growth"]);
     expect(parsed.completedSteps).toEqual(["holding"]);

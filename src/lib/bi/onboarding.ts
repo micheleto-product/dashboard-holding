@@ -55,8 +55,8 @@ export const ONBOARDING_STEPS: {
 export type AccountToConnect = {
   id: string;
   name: string;
-  /** Para que serve, em uma frase que qualquer pessoa entende. */
-  why: string;
+  /** Uma informação curta, no máximo uma linha. */
+  info: string;
   status: "existe-falta-conectar" | "confirmar-se-existe" | "criar-e-aprovar";
   statusLabel: string;
 };
@@ -70,79 +70,79 @@ export const MICHELETO_GROWTH_ACCOUNTS: AccountToConnect[] = [
   {
     id: "linkedin",
     name: "LinkedIn pessoal",
-    why: "É onde a sua autoridade aparece: seguidores, impressões e quem viu o seu perfil.",
+    info: "Perfil e página",
     status: "existe-falta-conectar",
-    statusLabel: "Já existe · falta conectar a API oficial ao Sinal",
+    statusLabel: "Não conectado",
   },
   {
     id: "instagram",
     name: "Instagram @micheleto.growth",
-    why: "Alcance e engajamento da marca pessoal, para saber o que o público realmente assiste.",
+    info: "Alcance e engajamento",
     status: "existe-falta-conectar",
-    statusLabel: "Já existe · falta conectar ao Sinal",
+    statusLabel: "Não conectado",
   },
   {
     id: "facebook",
     name: "Facebook",
-    why: "A mesma leitura do Instagram, no canal onde parte do público ainda está.",
+    info: "Página e engajamento",
     status: "existe-falta-conectar",
-    statusLabel: "Já existe · falta conectar ao Sinal",
+    statusLabel: "Não conectado",
   },
   {
     id: "whatsapp-business",
     name: "WhatsApp Business",
-    why: "Resumo do Sinal e respostas da IA direto no WhatsApp, só para quem autorizar receber.",
+    info: "Resumo e atendimento",
     status: "criar-e-aprovar",
-    statusLabel: "Criar e aprovar na Meta · número próprio, nunca o pessoal",
+    statusLabel: "Criar e aprovar",
   },
   {
     id: "meta-ads",
     name: "Meta Ads",
-    why: "Quanto foi investido em anúncio e o que voltou, sem depender de planilha manual.",
+    info: "Campanhas e investimento",
     status: "confirmar-se-existe",
-    statusLabel: "Confirmar se a conta de anúncios já existe",
+    statusLabel: "Confirmar conta",
   },
   {
     id: "ga4",
     name: "Google Analytics 4",
-    why: "Quem entrou no site, de onde veio e o que fez lá dentro.",
+    info: "Sessões e conversões",
     status: "confirmar-se-existe",
-    statusLabel: "Confirmar se a propriedade já existe",
+    statusLabel: "Confirmar propriedade",
   },
   {
     id: "search-console",
     name: "Google Search Console",
-    why: "Como o Google enxerga o site: buscas, cliques e posição.",
+    info: "Buscas e cliques",
     status: "confirmar-se-existe",
-    statusLabel: "Confirmar se o site já está verificado",
+    statusLabel: "Confirmar site",
   },
   {
     id: "google-ads",
     name: "Google Ads",
-    why: "Investimento e resultado das campanhas de busca, lado a lado com os outros canais.",
+    info: "Campanhas de busca",
     status: "confirmar-se-existe",
-    statusLabel: "Confirmar se a conta já existe",
+    statusLabel: "Confirmar conta",
   },
   {
     id: "tiktok",
     name: "TikTok",
-    why: "Vídeos, alcance e engajamento, se esse canal entrar na estratégia.",
+    info: "Vídeos e engajamento",
     status: "confirmar-se-existe",
-    statusLabel: "Confirmar se a conta já existe",
+    statusLabel: "Confirmar conta",
   },
   {
     id: "youtube",
     name: "YouTube",
-    why: "Audiência dos vídeos longos e o que eles trazem de volta para a marca.",
+    info: "Vídeos e audiência",
     status: "confirmar-se-existe",
-    statusLabel: "Confirmar se o canal já existe",
+    statusLabel: "Confirmar canal",
   },
   {
     id: "crm",
     name: "CRM",
-    why: "É daqui que sai a receita conferida. Sem CRM, o Sinal mostra o funil sem fingir venda.",
+    info: "Funil e receita",
     status: "confirmar-se-existe",
-    statusLabel: "Confirmar qual CRM será a fonte de receita",
+    statusLabel: "Confirmar CRM",
   },
 ];
 
@@ -180,7 +180,9 @@ export function parseOnboarding(raw: string | null): OnboardingState {
           : DEFAULT_ONBOARDING.holdingName,
       brands: brands.length ? brands : [...DEFAULT_ONBOARDING.brands],
       completedSteps: Array.isArray(data.completedSteps)
-        ? data.completedSteps.filter((s): s is OnboardingStepId => validSteps.includes(s as OnboardingStepId))
+        ? data.completedSteps.filter((s): s is OnboardingStepId =>
+            validSteps.includes(s as OnboardingStepId),
+          )
         : [],
       skipped: data.skipped === true,
     };

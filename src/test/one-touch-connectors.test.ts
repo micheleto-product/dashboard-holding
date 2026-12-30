@@ -5,15 +5,33 @@ import {
   linkedInStatusLabel,
 } from "@/lib/bi/one-touch-connectors";
 
-describe("conexão em um toque", () => {
+describe("lista de integrações sucinta", () => {
+  it("cada plataforma separada, só nome e uma informação curta", () => {
+    expect(ONE_TOUCH_CONNECTORS.map((c) => c.id)).toEqual([
+      "linkedin",
+      "instagram",
+      "facebook",
+      "meta-ads",
+      "ga4",
+      "search-console",
+      "google-ads",
+      "youtube",
+      "tiktok",
+      "whatsapp",
+      "crm",
+    ]);
+    for (const c of ONE_TOUCH_CONNECTORS) {
+      expect(Object.keys(c).sort()).toEqual(["id", "info", "name", "state"]);
+      expect(c.info.length).toBeLessThanOrEqual(30);
+      expect(c.info).not.toMatch(/token|senha|permiss|autoriz/i);
+    }
+  });
+
   it("LinkedIn é o canal ao vivo e os demais ficam em preparação, sem fingir conexão", () => {
     expect(ONE_TOUCH_CONNECTORS.find((c) => c.id === "linkedin")?.state).toBe("live");
     for (const c of ONE_TOUCH_CONNECTORS.filter((c) => c.id !== "linkedin")) {
       expect(c.state).toBe("prepared");
-      expect(c.preparedNote).toBeTruthy();
     }
-    const text = ONE_TOUCH_CONNECTORS.map((c) => `${c.benefit} ${c.permission}`).join(" ");
-    expect(text).not.toMatch(/token|chave de api|client_secret/i);
   });
 
   it("só aceita a tela oficial do LinkedIn como destino", () => {
@@ -38,8 +56,8 @@ describe("conexão em um toque", () => {
     expect(isLinkedInAuthorizeUrl(null)).toBe(false);
   });
 
-  it("estado honesto: ativação pendente, não conectado e conectado", () => {
-    expect(linkedInStatusLabel(null).label).toContain("Verificando");
+  it("estado curto e honesto: verificando, ativação pendente, não conectado e conectado", () => {
+    expect(linkedInStatusLabel(null)).toEqual({ label: "Verificando", tone: "neutral" });
     expect(
       linkedInStatusLabel({
         configured: false,
@@ -56,13 +74,13 @@ describe("conexão em um toque", () => {
         tokenExpiresAt: null,
       }).label,
     ).toBe("Não conectado");
-    const connected = linkedInStatusLabel({
-      configured: true,
-      connected: true,
-      memberName: "Guilherme Micheleto",
-      tokenExpiresAt: null,
-    });
-    expect(connected.label).toBe("Conectado");
-    expect(connected.detail).toContain("Guilherme Micheleto");
+    expect(
+      linkedInStatusLabel({
+        configured: true,
+        connected: true,
+        memberName: "Guilherme Micheleto",
+        tokenExpiresAt: null,
+      }),
+    ).toEqual({ label: "Conectado", tone: "success" });
   });
 });

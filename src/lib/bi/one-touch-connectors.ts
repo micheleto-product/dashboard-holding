@@ -1,71 +1,38 @@
 /**
- * Conexão em um toque: o cliente nunca configura nada técnico.
- *
- * Para cada canal existe uma única ação clara, Conectar. A pessoa entra na
- * própria conta, toca em autorizar na tela oficial do canal e volta para o
- * Sinal já conectada. Senha, token e segredo nunca são pedidos ao cliente;
- * a configuração única da plataforma é bastidor do dono do Sinal.
- * Canal sem autorização oficial pronta aparece como em preparação, nunca
- * como conectado.
+ * Lista de integrações sucinta, por ordem de Guilherme em 29/12/2026:
+ * só nome da plataforma, uma informação curta, estado e botão Conectar.
+ * Nada de benefício, permissão longa ou texto de venda nesta lista.
+ * Conectar abre a tela oficial da plataforma; senha, token e segredo do
+ * cliente nunca são pedidos. Plataforma ainda sem liberação aparece em
+ * preparação, nunca como conectada.
  */
 
 export type OneTouchConnector = {
   id: string;
   name: string;
-  /** O que a pessoa ganha, em linguagem de quem usa. */
-  benefit: string;
-  /** Permissão pedida, explicada sem jargão. */
-  permission: string;
-  /** live: botão já abre a tela oficial. prepared: fluxo desenhado, aguardando liberação da plataforma. */
+  /** Uma informação curta, no máximo uma linha. */
+  info: string;
+  /** live: Conectar já abre a tela oficial. prepared: aguardando liberação da plataforma. */
   state: "live" | "prepared";
-  preparedNote?: string;
 };
 
 export const ONE_TOUCH_CONNECTORS: OneTouchConnector[] = [
+  { id: "linkedin", name: "LinkedIn", info: "Perfil e página", state: "live" },
+  { id: "instagram", name: "Instagram", info: "Alcance e engajamento", state: "prepared" },
+  { id: "facebook", name: "Facebook", info: "Página e engajamento", state: "prepared" },
+  { id: "meta-ads", name: "Meta Ads", info: "Campanhas e investimento", state: "prepared" },
+  { id: "ga4", name: "Google Analytics 4", info: "Sessões e conversões", state: "prepared" },
   {
-    id: "linkedin",
-    name: "LinkedIn",
-    benefit: "Seguidores, impressões e autoridade do seu perfil e da sua página.",
-    permission:
-      "O LinkedIn vai pedir para você entrar na sua conta e tocar em autorizar. O Sinal lê só o que você liberar, nunca posta por você e você pode desconectar quando quiser.",
-    state: "live",
-  },
-  {
-    id: "meta",
-    name: "Instagram e Facebook",
-    benefit: "Alcance, engajamento e anúncios da Meta em uma autorização só.",
-    permission:
-      "A Meta vai pedir para você entrar na sua conta e escolher as páginas e contas que quer liberar. Nada é publicado por você.",
+    id: "search-console",
+    name: "Google Search Console",
+    info: "Buscas e cliques",
     state: "prepared",
-    preparedNote: "Em preparação: falta a liberação do aplicativo do Sinal na Meta.",
   },
-  {
-    id: "google",
-    name: "Google",
-    benefit: "Analytics, Search Console, Ads e YouTube com a sua conta Google.",
-    permission:
-      "O Google vai pedir para você entrar na sua conta e autorizar a leitura dos dados que escolher. Sem senha compartilhada.",
-    state: "prepared",
-    preparedNote: "Em preparação: falta a verificação do aplicativo do Sinal no Google.",
-  },
-  {
-    id: "tiktok",
-    name: "TikTok",
-    benefit: "Vídeos, alcance e engajamento da sua conta.",
-    permission:
-      "O TikTok vai pedir para você entrar na sua conta e autorizar a leitura dos seus números.",
-    state: "prepared",
-    preparedNote: "Em preparação: falta a liberação do aplicativo do Sinal no TikTok.",
-  },
-  {
-    id: "whatsapp",
-    name: "WhatsApp Business",
-    benefit: "Resumo do Sinal e respostas da IA no WhatsApp, só para quem autorizar receber.",
-    permission:
-      "A conexão usa o número oficial da empresa aprovado na Meta, nunca o seu número pessoal, e cada pessoa autoriza receber antes.",
-    state: "prepared",
-    preparedNote: "Em preparação: falta conta, número e custo aprovados na Meta.",
-  },
+  { id: "google-ads", name: "Google Ads", info: "Campanhas de busca", state: "prepared" },
+  { id: "youtube", name: "YouTube", info: "Vídeos e audiência", state: "prepared" },
+  { id: "tiktok", name: "TikTok", info: "Vídeos e engajamento", state: "prepared" },
+  { id: "whatsapp", name: "WhatsApp Business", info: "Resumo e atendimento", state: "prepared" },
+  { id: "crm", name: "CRM", info: "Funil e receita", state: "prepared" },
 ];
 
 /** Só aceita mandar a pessoa para a tela oficial do LinkedIn. */
@@ -92,36 +59,13 @@ export type LinkedInConnectionStatus = {
   tokenExpiresAt: string | null;
 };
 
+/** Só o estado, curto. A lista não explica benefício nem permissão. */
 export function linkedInStatusLabel(status: LinkedInConnectionStatus | null): {
   label: string;
   tone: "success" | "warning" | "neutral";
-  detail: string;
 } {
-  if (!status)
-    return {
-      label: "Verificando conexão",
-      tone: "neutral",
-      detail: "Conferindo se o LinkedIn já está ligado ao Sinal.",
-    };
-  if (status.connected)
-    return {
-      label: "Conectado",
-      tone: "success",
-      detail: status.memberName
-        ? `Conta de ${status.memberName} ligada ao Sinal. Você pode reconectar ou desconectar quando quiser.`
-        : "Conta ligada ao Sinal. Você pode reconectar ou desconectar quando quiser.",
-    };
-  if (!status.configured)
-    return {
-      label: "Ativação pendente",
-      tone: "warning",
-      detail:
-        "Falta concluir a ativação única da plataforma pelo dono do Sinal. Depois disso, conectar é um toque: entrar no LinkedIn e autorizar.",
-    };
-  return {
-    label: "Não conectado",
-    tone: "neutral",
-    detail:
-      "Um toque: você entra no LinkedIn, autoriza e volta para cá já conectado. Sem senha compartilhada.",
-  };
+  if (!status) return { label: "Verificando", tone: "neutral" };
+  if (status.connected) return { label: "Conectado", tone: "success" };
+  if (!status.configured) return { label: "Ativação pendente", tone: "warning" };
+  return { label: "Não conectado", tone: "neutral" };
 }

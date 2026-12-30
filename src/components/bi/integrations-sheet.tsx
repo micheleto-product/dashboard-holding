@@ -1,13 +1,18 @@
 import type { ReactNode } from "react";
 import {
   BarChart3,
+  Database,
   Facebook,
+  Instagram,
   Linkedin,
+  Megaphone,
   MessageCircle,
   Music2,
+  Search,
+  Target,
+  Youtube,
   type LucideIcon,
 } from "lucide-react";
-import { toast } from "sonner";
 import {
   Sheet,
   SheetContent,
@@ -23,19 +28,22 @@ import { LinkedInConnect } from "./linkedin-connect";
 
 const ICONS: Record<string, LucideIcon> = {
   linkedin: Linkedin,
-  meta: Facebook,
-  google: BarChart3,
+  instagram: Instagram,
+  facebook: Facebook,
+  "meta-ads": Megaphone,
+  ga4: BarChart3,
+  "search-console": Search,
+  "google-ads": Target,
+  youtube: Youtube,
   tiktok: Music2,
   whatsapp: MessageCircle,
+  crm: Database,
 };
 
 /**
- * Conectar contas em um toque.
- *
- * Nenhum campo técnico aqui: nada de token, chave ou senha. Cada canal tem
- * uma ação clara, Conectar, que abre a tela oficial do canal para a pessoa
- * entrar na própria conta e autorizar. Canal ainda sem liberação da
- * plataforma aparece em preparação, nunca como conectado.
+ * Conectar contas, design sucinto: nome, informação curta, estado e
+ * botão Conectar. Sem benefício, permissão longa ou texto de venda.
+ * Plataforma em preparação fica com o botão desativado, sem fingir conexão.
  */
 export function IntegrationsSheet({ trigger }: { trigger: ReactNode }) {
   return (
@@ -44,49 +52,48 @@ export function IntegrationsSheet({ trigger }: { trigger: ReactNode }) {
       <SheetContent className="w-full overflow-y-auto sm:max-w-xl">
         <SheetHeader>
           <SheetTitle>Conectar contas</SheetTitle>
-          <SheetDescription>
-            Um toque por canal: você entra na sua conta, autoriza na tela oficial e volta já
-            conectado. Sem senha compartilhada e sem configuração técnica.
+          <SheetDescription className="sr-only">
+            Toque em Conectar e autorize na plataforma.
           </SheetDescription>
         </SheetHeader>
-        <div className="mt-6 space-y-3">
+        <ul className="mt-6 space-y-2">
           {ONE_TOUCH_CONNECTORS.map((connector) => {
             const Icon = ICONS[connector.id] ?? BarChart3;
             if (connector.id === "linkedin") {
-              return <LinkedInConnect key={connector.id} />;
+              return (
+                <li key={connector.id}>
+                  <LinkedInConnect />
+                </li>
+              );
             }
             return (
-              <div key={connector.id} className="space-y-3 rounded-lg border bg-card p-4">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-accent text-accent-foreground">
-                    <Icon className="size-4" />
+              <li
+                key={connector.id}
+                className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border bg-card p-3"
+              >
+                <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-accent text-accent-foreground">
+                  <Icon className="size-4" aria-hidden />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm font-medium">{connector.name}</span>
+                  <span className="block truncate text-xs text-muted-foreground">
+                    {connector.info}
                   </span>
-                  <span className="text-sm font-medium">{connector.name}</span>
-                  <Badge variant="warning">Em preparação</Badge>
-                </div>
-                <p className="text-xs text-muted-foreground">{connector.benefit}</p>
-                <p className="text-xs text-muted-foreground">{connector.permission}</p>
-                <p className="text-xs font-medium">{connector.preparedNote}</p>
+                </span>
+                <Badge variant="warning">Em preparação</Badge>
                 <Button
                   size="sm"
                   variant="outline"
-                  onClick={() =>
-                    toast(`${connector.name} ainda em preparação`, {
-                      description:
-                        "Quando a plataforma liberar, este botão abre a tela oficial para você entrar e autorizar. Nenhum dado é lido antes disso.",
-                    })
-                  }
+                  className="min-h-11"
+                  disabled
+                  aria-label={`Conectar ${connector.name}`}
                 >
-                  Conectar {connector.name}
+                  Conectar
                 </Button>
-              </div>
+              </li>
             );
           })}
-          <p className="rounded-md border border-dashed p-3 text-xs text-muted-foreground">
-            Enquanto uma conta não estiver conectada, ela fica sem número no Sinal. Demonstração
-            continua identificada como demonstração e nunca vira resultado real.
-          </p>
-        </div>
+        </ul>
       </SheetContent>
     </Sheet>
   );

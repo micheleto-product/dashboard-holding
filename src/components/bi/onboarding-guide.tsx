@@ -65,7 +65,13 @@ export function OnboardingGuide() {
         <Button
           variant="outline"
           size="sm"
-          onClick={() => setState((s) => ({ ...s, skipped: false, completedSteps: finished ? [] : s.completedSteps }))}
+          onClick={() =>
+            setState((s) => ({
+              ...s,
+              skipped: false,
+              completedSteps: finished ? [] : s.completedSteps,
+            }))
+          }
         >
           <RotateCcw /> Rever tutorial
         </Button>
@@ -86,13 +92,21 @@ export function OnboardingGuide() {
             as contas oficiais e o Sinal passa a mostrar só o que é real, com a fonte do lado.
           </p>
         </div>
-        <Button variant="ghost" size="sm" onClick={() => setState((s) => ({ ...s, skipped: true }))}>
+        <Button
+          variant="ghost"
+          size="sm"
+          onClick={() => setState((s) => ({ ...s, skipped: true }))}
+        >
           <SkipForward /> Pular por agora
         </Button>
       </div>
 
       <div className="mt-4 flex items-center gap-3">
-        <Progress value={progress} className="h-2 flex-1" aria-label={`Progresso do tutorial: ${progress}%`} />
+        <Progress
+          value={progress}
+          className="h-2 flex-1"
+          aria-label={`Progresso do tutorial: ${progress}%`}
+        />
         <span className="num text-xs text-muted-foreground">{progress}%</span>
       </div>
 
@@ -156,8 +170,7 @@ export function OnboardingGuide() {
                     </li>
                   ))}
                   <li className="text-xs text-muted-foreground">
-                    E mais {MICHELETO_GROWTH_ACCOUNTS.length - 4} contas na lista completa abaixo,
-                    cada uma com o que falta para conectar.
+                    +{MICHELETO_GROWTH_ACCOUNTS.length - 4} contas abaixo
                   </li>
                 </ul>
               )}
@@ -180,28 +193,38 @@ export function OnboardingGuide() {
         <h3 className="text-sm font-semibold">
           Contas da {state.brands[0]?.trim() || "primeira empresa"} que faltam conectar
         </h3>
-        <p className="mt-1 text-xs text-muted-foreground">
-          Enquanto a conta não estiver conectada, ela fica sem número aqui. Quando conectar, o dado
-          real entra com a fonte identificada.
-        </p>
         <ul className="mt-3 grid gap-2 md:grid-cols-2">
-          {MICHELETO_GROWTH_ACCOUNTS.map((account) => (
-            <li key={account.id} className="min-w-0 rounded-md border bg-background p-3">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="text-sm font-medium">{account.name}</span>
+          {MICHELETO_GROWTH_ACCOUNTS.map((account) =>
+            account.id === "linkedin" ? (
+              <li key={account.id} className="min-w-0 rounded-md border bg-background p-3">
+                <LinkedInConnect compact />
+              </li>
+            ) : (
+              <li
+                key={account.id}
+                className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 rounded-md border bg-background p-3"
+              >
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm font-medium">{account.name}</span>
+                  <span className="block truncate text-xs text-muted-foreground">
+                    {account.info}
+                  </span>
+                </span>
                 <Badge variant={account.status === "criar-e-aprovar" ? "warning" : "neutral"}>
-                  Sem número · não conectado ao Sinal
+                  {account.statusLabel}
                 </Badge>
-              </div>
-              <p className="mt-1 text-xs text-muted-foreground">{account.why}</p>
-              <p className="mt-1 text-xs font-medium">{account.statusLabel}</p>
-              {account.id === "linkedin" && (
-                <div className="mt-3">
-                  <LinkedInConnect compact />
-                </div>
-              )}
-            </li>
-          ))}
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="min-h-11"
+                  disabled
+                  aria-label={`Conectar ${account.name}`}
+                >
+                  Conectar
+                </Button>
+              </li>
+            ),
+          )}
         </ul>
       </div>
     </section>

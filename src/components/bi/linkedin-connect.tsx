@@ -11,11 +11,9 @@ import {
 } from "@/lib/bi/one-touch-connectors";
 
 /**
- * Botão Conectar LinkedIn em um toque.
- *
- * Clique, tela oficial do LinkedIn, entrar na própria conta, autorizar e
- * voltar conectado. Nenhuma senha, token ou configuração técnica é pedida
- * aqui. Estado real vem do servidor: sem autorização, nunca diz conectado.
+ * Linha sucinta do LinkedIn: nome, informação curta, estado e Conectar.
+ * Clique abre a tela oficial do LinkedIn. Estado real vem do servidor:
+ * sem autorização, nunca diz conectado.
  */
 export function LinkedInConnect({ compact = false }: { compact?: boolean }) {
   const { user } = useAuth();
@@ -42,7 +40,7 @@ export function LinkedInConnect({ compact = false }: { compact?: boolean }) {
       setError("");
     } catch {
       setStatus({ configured: false, connected: false, memberName: null, tokenExpiresAt: null });
-      setError("Não consegui conferir a conexão agora. Tente de novo em instantes.");
+      setError("Não consegui conferir agora.");
     }
   }, []);
 
@@ -52,13 +50,9 @@ export function LinkedInConnect({ compact = false }: { compact?: boolean }) {
     const params = new URLSearchParams(window.location.search);
     const result = params.get("linkedin");
     if (result === "conectado") {
-      toast.success("LinkedIn conectado", {
-        description: "Autorização recebida. O Sinal já pode ler o que você liberou.",
-      });
+      toast.success("LinkedIn conectado");
     } else if (result === "recusado") {
-      toast("Conexão cancelada no LinkedIn", {
-        description: "Nada foi ligado. Quando quiser, toque em Conectar LinkedIn de novo.",
-      });
+      toast("Conexão cancelada");
     }
     if (result) {
       params.delete("linkedin");
@@ -85,9 +79,7 @@ export function LinkedInConnect({ compact = false }: { compact?: boolean }) {
       const data = await res.json().catch(() => ({}));
       if (res.status === 503 || data.error === "oauth_not_configured") {
         setStatus((s) => (s ? { ...s, configured: false, connected: false } : s));
-        setError(
-          "A ativação única da plataforma ainda está pendente com o dono do Sinal. Assim que ela concluir, este botão abre a tela oficial do LinkedIn.",
-        );
+        setError("Ativação pendente.");
         return;
       }
       if (!res.ok || !isLinkedInAuthorizeUrl(data.authorizeUrl)) {
@@ -96,7 +88,7 @@ export function LinkedInConnect({ compact = false }: { compact?: boolean }) {
       // Direto para a tela oficial: entrar, autorizar e voltar conectado.
       window.location.assign(data.authorizeUrl);
     } catch {
-      setError("Não consegui abrir a tela do LinkedIn agora. Confira sua conexão e tente de novo.");
+      setError("Não consegui abrir o LinkedIn agora.");
     } finally {
       setBusy(null);
     }
@@ -114,12 +106,10 @@ export function LinkedInConnect({ compact = false }: { compact?: boolean }) {
         body: "{}",
       });
       if (!res.ok) throw new Error("disconnect_failed");
-      toast.success("LinkedIn desconectado", {
-        description: "O acesso foi revogado e o Sinal parou de ler a conta.",
-      });
+      toast.success("LinkedIn desconectado");
       await refresh();
     } catch {
-      setError("Não consegui desconectar agora. Tente de novo em instantes.");
+      setError("Não consegui desconectar agora.");
     } finally {
       setBusy(null);
     }
@@ -127,59 +117,59 @@ export function LinkedInConnect({ compact = false }: { compact?: boolean }) {
 
   const view = linkedInStatusLabel(status);
   const connected = Boolean(status?.connected);
+  const info = connected && status?.memberName ? status.memberName : "Perfil e página";
 
   return (
-    <div className={compact ? "space-y-2" : "space-y-3 rounded-lg border bg-card p-4"}>
-      <div className="flex flex-wrap items-center gap-2">
+    <div className={compact ? "" : "rounded-lg border bg-card p-3"}>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-accent text-accent-foreground">
-          <Linkedin className="size-4" />
+          <Linkedin className="size-4" aria-hidden />
         </span>
-        <span className="text-sm font-medium">LinkedIn</span>
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-sm font-medium">LinkedIn</span>
+          <span className="block truncate text-xs text-muted-foreground">{info}</span>
+        </span>
         <Badge variant={view.tone}>
-          {connected ? <CheckCircle2 className="mr-1 size-3" /> : null}
+          {connected ? <CheckCircle2 className="mr-1 size-3" aria-hidden /> : null}
           {view.label}
         </Badge>
+        <Button
+          size="sm"
+          className="min-h-11"
+          onClick={() => void connect()}
+          disabled={!canConnect || busy !== null || status === null}
+          aria-label={connected ? "Reconectar LinkedIn" : "Conectar LinkedIn"}
+        >
+          {busy === "connect" ? (
+            <Loader2 className="animate-spin" aria-hidden />
+          ) : (
+            <PlugZap aria-hidden />
+          )}
+          {connected ? "Reconectar" : "Conectar"}
+        </Button>
+        {connected && canConnect && (
+          <Button
+            size="sm"
+            variant="outline"
+            className="min-h-11"
+            onClick={() => void disconnect()}
+            disabled={busy !== null}
+            aria-label="Desconectar LinkedIn"
+          >
+            {busy === "disconnect" ? (
+              <Loader2 className="animate-spin" aria-hidden />
+            ) : (
+              <Unplug aria-hidden />
+            )}
+            Desconectar
+          </Button>
+        )}
       </div>
-      <p className="text-xs text-muted-foreground">{view.detail}</p>
-      {!compact && (
-        <p className="text-xs text-muted-foreground">
-          Você entra na sua conta do LinkedIn e toca em autorizar. O Sinal lê só o que você liberar,
-          nunca posta por você e nunca pede a sua senha.
-        </p>
-      )}
       {error ? (
-        <p role="alert" className="text-xs text-destructive">
+        <p role="alert" className="mt-2 text-xs text-destructive">
           {error}
         </p>
       ) : null}
-      {canConnect ? (
-        <div className="flex flex-wrap gap-2">
-          <Button
-            size="sm"
-            onClick={() => void connect()}
-            disabled={busy !== null || status === null}
-          >
-            {busy === "connect" ? <Loader2 className="animate-spin" /> : <PlugZap />}
-            {connected ? "Reconectar LinkedIn" : "Conectar LinkedIn"}
-          </Button>
-          {connected && (
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => void disconnect()}
-              disabled={busy !== null}
-            >
-              {busy === "disconnect" ? <Loader2 className="animate-spin" /> : <Unplug />}
-              Desconectar
-            </Button>
-          )}
-        </div>
-      ) : (
-        <p className="text-xs text-muted-foreground">
-          Quem conecta as contas é o administrador da empresa. Peça para ele tocar em Conectar
-          LinkedIn aqui.
-        </p>
-      )}
     </div>
   );
 }
