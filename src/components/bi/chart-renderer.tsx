@@ -173,21 +173,21 @@ function TimeChartView({ spec }: { spec: TimeChart }) {
 }
 
 function Funnel({ spec }: { spec: CategoryChart }) {
-  const max = spec.data[0]?.value || 1;
+  const max = spec.data[0]?.value ?? 0;
   return (
     <div className="flex h-[17.5rem] flex-col justify-center gap-2.5">
       {spec.data.map((d, i) => {
-        const pct = (d.value / max) * 100;
+        const pct = max > 0 ? (d.value / max) * 100 : 0;
         const prev = spec.data[i - 1];
-        const step = prev ? (d.value / prev.value) * 100 : null;
+        const step = prev && prev.value > 0 ? (d.value / prev.value) * 100 : null;
         return (
           <div key={d.name} className="grid grid-cols-[4.25rem_minmax(0,1fr)_4.25rem] items-center gap-2 sm:grid-cols-[5rem_minmax(0,1fr)_4.5rem_3.5rem] sm:gap-3">
             <span className="min-w-0 text-xs break-words text-muted-foreground">{d.name}</span>
             <div className="h-7 overflow-hidden rounded-md bg-muted">
-              <div className="h-full rounded-md transition-all" style={{ width: `${Math.max(pct, 2)}%`, background: c((i % 5) + 1) }} />
+              <div className="h-full rounded-md transition-all" style={{ width: `${pct > 0 ? Math.max(pct, 2) : 0}%`, background: c((i % 5) + 1) }} />
             </div>
             <span className="num text-right text-xs font-semibold">{formatValue(d.value, spec.format)}</span>
-            <span className="num hidden text-right text-[11px] text-muted-foreground sm:block">{step === null ? "100%" : `${step.toFixed(1).replace(".", ",")}%`}</span>
+            <span className="num hidden text-right text-[11px] text-muted-foreground sm:block">{step === null ? "—" : `${step.toFixed(1).replace(".", ",")}%`}</span>
           </div>
         );
       })}

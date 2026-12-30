@@ -44,6 +44,30 @@ export function getBrandSummary(brand: Brand, period: PeriodState): BrandSummary
     return raw.map((r) => (r / s) * total);
   };
   const bias = (brand.goalBias - 90) / 3;
+  const revenueSeries = shape(revenue, 0.3 + bias / 40);
+  const investmentSeries = shape(investment, 0.15);
+  const leadsSeries = shape(leads, 0.2);
+  const customersSeries = shape(customers, 0.2);
+  // Variacao da demonstracao derivada das proprias series, no mesmo escopo:
+  // segunda metade do periodo contra a primeira, nunca sorteada a parte.
+  // CAC e ROAS de cada metade usam numerador e denominador da mesma metade.
+  const half = Math.max(1, Math.floor(n / 2));
+  const sumSlice = (series: number[], from: number, to: number) =>
+    series.slice(from, to).reduce((a, b) => a + b, 0);
+  const pctChange = (before: number, after: number) =>
+    before > 0 ? Math.round(((after - before) / before) * 1000) / 10 : 0;
+  // Media por bucket: metades podem ter tamanhos diferentes (ex.: 15 buckets).
+  const seriesChange = (series: number[]) =>
+    pctChange(sumSlice(series, 0, half) / half, sumSlice(series, half, n) / (n - half));
+  const ratioChange = (numerator: number[], denominator: number[]) => {
+    const beforeDen = sumSlice(denominator, 0, half);
+    const afterDen = sumSlice(denominator, half, n);
+    if (beforeDen <= 0 || afterDen <= 0) return 0;
+    return pctChange(
+      sumSlice(numerator, 0, half) / beforeDen,
+      sumSlice(numerator, half, n) / afterDen,
+    );
+  };
   return {
     brand,
     revenue,
@@ -51,18 +75,18 @@ export function getBrandSummary(brand: Brand, period: PeriodState): BrandSummary
     leads,
     qualifiedLeads,
     customers,
-    cac: investment / customers,
-    roas: revenue / investment,
+    cac: customers > 0 ? investment / customers : 0,
+    roas: investment > 0 ? revenue / investment : 0,
     goalPct,
     health: healthFromGoal(goalPct),
-    revenueSeries: shape(revenue, 0.3 + bias / 40),
-    investmentSeries: shape(investment, 0.15),
+    revenueSeries,
+    investmentSeries,
     change: {
-      revenue: Math.round((rng.range(-4, 12) + bias) * 10) / 10,
-      investment: Math.round(rng.range(-3, 14) * 10) / 10,
-      cac: Math.round((rng.range(-8, 6) - bias / 2) * 10) / 10,
-      roas: Math.round((rng.range(-5, 10) + bias / 2) * 10) / 10,
-      leads: Math.round((rng.range(-4, 15) + bias / 2) * 10) / 10,
+      revenue: seriesChange(revenueSeries),
+      investment: seriesChange(investmentSeries),
+      cac: ratioChange(investmentSeries, customersSeries),
+      roas: ratioChange(revenueSeries, investmentSeries),
+      leads: seriesChange(leadsSeries),
     },
   };
 }
@@ -72,14 +96,17 @@ export function getHoldingSummary(period: PeriodState, brands: Brand[] = BRANDS)
   const sum = (f: (s: BrandSummary) => number) => items.reduce((a, s) => a + f(s), 0);
   const revenue = sum((s) => s.revenue);
   const investment = sum((s) => s.investment);
-  const weighted = (f: (s: BrandSummary) => number, w: (s: BrandSummary) => number) => sum((s) => f(s) * w(s)) / Math.max(1, sum(w));
+  const weighted = (f: (s: BrandSummary) => number, w: (s: BrandSummary) => number) => {
+    const totalWeight = sum(w);
+    return totalWeight > 0 ? sum((s) => f(s) * w(s)) / totalWeight : 0;
+  };
   return {
     items,
     totals: {
       revenue,
       investment,
-      cac: investment / Math.max(1, sum((s) => s.customers)),
-      roas: revenue / investment,
+      cac: sum((s) => s.customers) > 0 ? investment / sum((s) => s.customers) : 0,
+      roas: investment > 0 ? revenue / investment : 0,
       qualifiedLeads: sum((s) => s.qualifiedLeads),
     },
     change: {

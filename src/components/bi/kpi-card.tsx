@@ -10,13 +10,18 @@ export function KpiCard({ kpi, index = 0 }: { kpi: Kpi; index?: number }) {
   const color = good ? "var(--chart-1)" : "var(--destructive)";
   const data = kpi.spark.map((v, i) => ({ i, v }));
   return (
-    <div className="surface animate-fade-up relative overflow-hidden p-4" style={{ animationDelay: `${index * 40}ms` }}>
+    <div
+      className="surface animate-fade-up relative overflow-hidden p-4"
+      style={{ animationDelay: `${index * 40}ms` }}
+    >
       <div className="flex items-start justify-between gap-2">
         <p className="text-xs font-medium text-muted-foreground">{kpi.label}</p>
         <Delta change={kpi.change} invert={kpi.invert} />
       </div>
-      <p className="num mt-2 text-xl font-semibold tracking-tight break-words sm:text-2xl">{formatValue(kpi.value, kpi.format)}</p>
-      <p className="mt-0.5 text-[11px] text-muted-foreground">vs. período anterior</p>
+      <p className="num font-display mt-2 text-[2rem] leading-none font-bold tracking-tight break-words">
+        {formatValue(kpi.value, kpi.format)}
+      </p>
+      <p className="mt-1 text-xs text-muted-foreground">vs. período anterior</p>
       <div className="pointer-events-none -mx-4 -mb-4 mt-2 h-10">
         <ResponsiveContainer width="100%" height="100%">
           <AreaChart data={data} margin={{ top: 2, right: 0, bottom: 0, left: 0 }}>
@@ -26,7 +31,14 @@ export function KpiCard({ kpi, index = 0 }: { kpi: Kpi; index?: number }) {
                 <stop offset="100%" stopColor={color} stopOpacity={0} />
               </linearGradient>
             </defs>
-            <Area type="monotone" dataKey="v" stroke={color} strokeWidth={1.5} fill={`url(#k${id})`} isAnimationActive={false} />
+            <Area
+              type="monotone"
+              dataKey="v"
+              stroke={color}
+              strokeWidth={1.5}
+              fill={`url(#k${id})`}
+              isAnimationActive={false}
+            />
           </AreaChart>
         </ResponsiveContainer>
       </div>

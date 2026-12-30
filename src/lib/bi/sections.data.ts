@@ -54,7 +54,10 @@ function kpi(ctx: Ctx, label: string, value: number, format: ValueFormat, opts: 
 function zip(ctx: Ctx, series: Record<string, number[]>) {
   return ctx.buckets.map((label, i) => {
     const row: Record<string, number | string> = { label };
-    for (const [k, arr] of Object.entries(series)) row[k] = Math.round((arr[i] ?? 0) * 100) / 100;
+    for (const [k, arr] of Object.entries(series)) {
+      // Lacuna de serie fica lacuna no grafico, nunca zero fingido.
+      if (arr[i] != null) row[k] = Math.round(arr[i] * 100) / 100;
+    }
     return row;
   });
 }

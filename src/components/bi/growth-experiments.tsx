@@ -139,8 +139,8 @@ export function GrowthExperiments() {
         subtitle="Hipótese, critério de sucesso antes de rodar, aprendizado e decisão. Validar rápido, com CAC zero quando der."
       >
         <p role="note" className="rounded-lg border border-warning/40 bg-warning-soft px-4 py-3 text-sm">
-          Guardado neste aparelho por enquanto. Persistência permanente no servidor depende de
-          aprovação para ligar o armazenamento; exporte o CSV para levar o registro com você.
+          Guardado neste aparelho por enquanto: este registro ainda não foi migrado para o
+          armazenamento permanente do servidor. Exporte o CSV para levar o registro com você.
         </p>
         <dl className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-4">
           {[

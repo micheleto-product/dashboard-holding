@@ -41,7 +41,7 @@ export function BrandMark({ initials, className }: { initials: string; className
   return (
     <span
       className={cn(
-        "bg-brand-gradient flex size-7 shrink-0 items-center justify-center rounded-md text-xs font-semibold text-primary-foreground",
+        "bg-brand-gradient flex size-7 shrink-0 items-center justify-center rounded-md text-xs font-semibold text-[#07182e]",
         className,
       )}
     >
