@@ -204,9 +204,9 @@ export function OnboardingGuide() {
                 key={account.id}
                 className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 rounded-md border bg-background p-3"
               >
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-sm font-medium">{account.name}</span>
-                  <span className="block truncate text-xs text-muted-foreground">
+                <span className="w-full min-w-0">
+                  <span className="block text-sm font-medium leading-snug">{account.name}</span>
+                  <span className="block text-xs leading-snug text-muted-foreground">
                     {account.info}
                   </span>
                 </span>

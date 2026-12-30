@@ -1,6 +1,7 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import {
   BarChart3,
+  ChevronDown,
   Database,
   Facebook,
   Instagram,
@@ -21,7 +22,6 @@ import {
   SheetTitle,
   SheetTrigger,
 } from "@/components/ui/sheet";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ONE_TOUCH_CONNECTORS } from "@/lib/bi/one-touch-connectors";
 import { LinkedInConnect } from "./linkedin-connect";
@@ -41,55 +41,87 @@ const ICONS: Record<string, LucideIcon> = {
 };
 
 /**
- * Conectar contas, design sucinto: nome, informação curta, estado e
- * botão Conectar. Sem benefício, permissão longa ou texto de venda.
- * Plataforma em preparação fica com o botão desativado, sem fingir conexão.
+ * Conectar contas, lista sucinta e expansível (referência de Guilherme):
+ * linha com ícone, nome inteiro, informação curta, estado e botãozinho de
+ * expandir. Nada de nome cortado: o botão Conectar só aparece ao expandir,
+ * junto da informação necessária. Plataforma em preparação fica com o
+ * botão desativado, sem fingir conexão.
  */
 export function IntegrationsSheet({ trigger }: { trigger: ReactNode }) {
+  const [expandedId, setExpandedId] = useState<string | null>(null);
+
   return (
     <Sheet>
       <SheetTrigger asChild>{trigger}</SheetTrigger>
-      <SheetContent className="w-full overflow-y-auto sm:max-w-xl">
+      <SheetContent className="w-full overflow-y-auto p-4 sm:max-w-xl sm:p-6">
         <SheetHeader>
           <SheetTitle>Conectar contas</SheetTitle>
           <SheetDescription className="sr-only">
-            Toque em Conectar e autorize na plataforma.
+            Expanda uma plataforma e toque em Conectar para autorizar nela.
           </SheetDescription>
         </SheetHeader>
         <ul className="mt-6 space-y-2">
           {ONE_TOUCH_CONNECTORS.map((connector) => {
             const Icon = ICONS[connector.id] ?? BarChart3;
+            const expanded = expandedId === connector.id;
+            const toggle = () => setExpandedId(expanded ? null : connector.id);
             if (connector.id === "linkedin") {
               return (
                 <li key={connector.id}>
-                  <LinkedInConnect />
+                  <LinkedInConnect expandable expanded={expanded} onToggle={toggle} />
                 </li>
               );
             }
+            const panelId = `conectar-${connector.id}`;
             return (
-              <li
-                key={connector.id}
-                className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border bg-card p-3"
-              >
-                <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-accent text-accent-foreground">
-                  <Icon className="size-4" aria-hidden />
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-sm font-medium">{connector.name}</span>
-                  <span className="block truncate text-xs text-muted-foreground">
-                    {connector.info}
-                  </span>
-                </span>
-                <Badge variant="warning">Em preparação</Badge>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  className="min-h-11"
-                  disabled
-                  aria-label={`Conectar ${connector.name}`}
+              <li key={connector.id} className="rounded-lg border bg-card">
+                <button
+                  type="button"
+                  onClick={toggle}
+                  aria-expanded={expanded}
+                  aria-controls={panelId}
+                  aria-label={`${expanded ? "Recolher" : "Expandir"} ${connector.name}`}
+                  className="flex min-h-16 w-full items-center gap-3 rounded-lg p-3 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
-                  Conectar
-                </Button>
+                  <span className="flex size-10 shrink-0 items-center justify-center rounded-md bg-accent text-accent-foreground">
+                    <Icon className="size-5" aria-hidden />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-[15px] font-medium leading-snug">
+                      {connector.name}
+                    </span>
+                    <span className="block text-xs leading-snug text-muted-foreground">
+                      {connector.info}
+                    </span>
+                    <span className="mt-1 flex items-center gap-1.5 text-xs text-warning">
+                      <span className="size-1.5 shrink-0 rounded-full bg-warning" aria-hidden />
+                      Em preparação
+                    </span>
+                  </span>
+                  <span className="flex size-9 shrink-0 items-center justify-center rounded-full border text-muted-foreground">
+                    <ChevronDown
+                      className={`size-4 transition-transform ${expanded ? "rotate-180" : ""}`}
+                      aria-hidden
+                    />
+                  </span>
+                </button>
+                {expanded && (
+                  <div id={panelId} className="border-t px-3 py-3">
+                    <p className="text-sm text-muted-foreground">
+                      Aguardando liberação da plataforma. Quando abrir, é um toque: entrar,
+                      autorizar e voltar conectado.
+                    </p>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="mt-3 min-h-11 w-full sm:w-auto sm:px-6"
+                      disabled
+                      aria-label={`Conectar ${connector.name}`}
+                    >
+                      Conectar
+                    </Button>
+                  </div>
+                )}
               </li>
             );
           })}
