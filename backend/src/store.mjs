@@ -25,6 +25,25 @@ export function validateAccountsList(list, name = "accounts") {
   return list;
 }
 
+
+/** Chave de conexão por provedor e empresa: isolamento entre empresas. */
+export function providerKey(provider, brand) {
+  const key = `${provider}:${brand}`;
+  if (!/^[a-z0-9-]+:[a-z0-9-]+$/.test(key)) throw new Error("invalid_provider_key");
+  return key;
+}
+const encryptConnection = (store, connection) => {
+  const { accessToken, refreshToken, ...rest } = connection;
+  return { ...rest, accessTokenEnc: accessToken ? store.encrypt(accessToken) : null, refreshTokenEnc: refreshToken ? store.encrypt(refreshToken) : null };
+};
+const decryptConnection = (store, raw) => {
+  if (!raw) return null;
+  const { accessTokenEnc, refreshTokenEnc, ...rest } = raw;
+  try {
+    return { ...rest, accessToken: accessTokenEnc ? store.decrypt(accessTokenEnc) : null, refreshToken: refreshTokenEnc ? store.decrypt(refreshTokenEnc) : null };
+  } catch { return null; } // chave rotacionada/ciphertext inválido = desconectado
+};
+
 export class Store {
   constructor(dataDir, encryptionKeyB64) {
     this.dir = dataDir;
@@ -161,6 +180,29 @@ export class Store {
     return list.slice(-Math.min(limit, 500));
   }
 
+
+  /** Conexão OAuth por provedor e empresa (Google etc.), token criptografado. */
+  async saveProviderConnection(provider, brand, connection) {
+    let all = {};
+    try { all = this.#readJson("provider-connections.json", {}); } catch { all = {}; }
+    if (!all || typeof all !== "object" || Array.isArray(all)) all = {};
+    all[providerKey(provider, brand)] = encryptConnection(this, connection);
+    this.#writeJson("provider-connections.json", all);
+  }
+  async loadProviderConnection(provider, brand) {
+    let all = {};
+    try { all = this.#readJson("provider-connections.json", {}); } catch { return null; }
+    return decryptConnection(this, all?.[providerKey(provider, brand)] || null);
+  }
+  async clearProviderConnection(provider, brand) {
+    let all = {};
+    try { all = this.#readJson("provider-connections.json", {}); } catch { all = {}; }
+    if (all && typeof all === "object" && !Array.isArray(all)) {
+      delete all[providerKey(provider, brand)];
+      this.#writeJson("provider-connections.json", all);
+    }
+  }
+
   /** Bloqueio de login compartilhado: estado por chave já anonimizada (HMAC). */
   async loginGuardState(id) {
     let all = {};
@@ -274,6 +316,28 @@ export class KvStore extends Store {
   }
   async latestSnapshot(brand) { let all={}; try { all = await this.#get("snapshots", {}); } catch { return null; } const list = all[brand] || []; return list.length ? list[list.length - 1] : null; }
   async snapshotHistory(brand, limit = 50) { let all={}; try { all = await this.#get("snapshots", {}); } catch { return []; } const list = all[brand] || []; return list.slice(-Math.min(limit, 500)); }
+
+  async saveProviderConnection(provider, brand, connection) {
+    let all = {};
+    try { all = await this.#get("provider-connections", {}); } catch { all = {}; }
+    if (!all || typeof all !== "object" || Array.isArray(all)) all = {};
+    all[providerKey(provider, brand)] = encryptConnection(this, connection);
+    await this.#set("provider-connections", all);
+  }
+  async loadProviderConnection(provider, brand) {
+    let all = {};
+    try { all = await this.#get("provider-connections", {}); } catch { return null; }
+    return decryptConnection(this, all?.[providerKey(provider, brand)] || null);
+  }
+  async clearProviderConnection(provider, brand) {
+    let all = {};
+    try { all = await this.#get("provider-connections", {}); } catch { all = {}; }
+    if (all && typeof all === "object" && !Array.isArray(all)) {
+      delete all[providerKey(provider, brand)];
+      await this.#set("provider-connections", all);
+    }
+  }
+
   /** Bloqueio de login no KV: atômico via Lua, com expiração; vale entre instâncias. */
   async loginGuardState(id) {
     const raw = await this.#command(["GET", `sinal:login-guard:${id}`]);

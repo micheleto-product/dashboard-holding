@@ -21,7 +21,7 @@ com OAuth oficial e atualização automática por polling.
 Variáveis de ambiente do projeto na Vercel (Production; valores só lá,
 nunca no chat nem no repositório): `SESSION_SECRET`, `ADMIN_API_KEY`,
 `TOKEN_ENCRYPTION_KEY`, `CRON_SECRET`, `LINKEDIN_CLIENT_ID`,
-`LINKEDIN_CLIENT_SECRET` e, para o login do Dono persistir,
+`LINKEDIN_CLIENT_SECRET`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` e, para o login do Dono persistir,
 `CORPORATE_USERS_JSON` com `passwordHash` scrypt (gerar com
 `printf 'senha' | node backend/src/hash-password.mjs` fora do chat).
 Sem essas variáveis a API responde fail-closed (503/401), sem fingir login.
@@ -74,6 +74,34 @@ acesso de apresentação.
 Enquanto a aprovação não sai, os números reais já lidos do perfil pessoal
 continuam no front como leitura registrada com data, identificados.
 
+## Google gratuito em um toque (Analytics 4, Search Console, YouTube, Ads)
+
+Um único OAuth oficial do Google por empresa, somente leitura. Ativação
+única e gratuita do dono, sem cartão:
+
+1. Em https://console.cloud.google.com criar o projeto "Sinal" (grátis).
+2. Ativar as APIs: Google Analytics Admin API, Google Analytics Data API,
+   Google Search Console API, YouTube Data API v3 e YouTube Analytics API
+   (e Google Ads API, para depois).
+3. Em "Tela de consentimento OAuth", tipo Externo, nome Sinal, e adicionar
+   o próprio e-mail como usuário de teste enquanto o app não é verificado.
+4. Em "Credenciais", criar ID do cliente OAuth (aplicativo da Web) com o
+   redirect exatamente `https://sinal-tawny.vercel.app/api/auth/google/callback`.
+5. Salvar `GOOGLE_CLIENT_ID` e `GOOGLE_CLIENT_SECRET` nas variáveis da
+   Vercel (nunca no chat nem no repositório) e redeployar.
+6. No Sinal, Conectar contas, expandir o serviço, tocar Conectar, autorizar
+   no Google e escolher a propriedade/site/canal da empresa.
+
+Google Ads: além do OAuth, a API exige token de desenvolvedor aprovado
+(grátis, com solicitação no Google Ads). Sem `GOOGLE_ADS_DEVELOPER_TOKEN`
+no servidor, o Ads aparece como "Aguardando token do Ads", nunca conectado,
+e o escopo do Ads nem é pedido no consentimento.
+
+Atualização: cron diário `/api/cron/google` (12:05 UTC) e leitura ao abrir
+quando o snapshot passa de `SYNC_INTERVAL_MINUTES`. Leitura frequente com
+fonte e hora no snapshot; Search Console atrasa alguns dias na fonte.
+Desconectar revoga no Google e zera conexão e snapshots só daquela empresa.
+
 ## Endpoints
 
 | Método | Rota | Quem pode | O que faz |
@@ -86,6 +114,13 @@ continuam no front como leitura registrada com data, identificados.
 | POST | `/api/disconnect/linkedin` | admin | apaga a conexão |
 | GET | `/api/metrics/linkedin?brand=micheleto-growth` | admin ou viewer da empresa | snapshot mais recente |
 | GET | `/api/metrics/linkedin/history?brand=...&limit=50` | admin ou viewer da empresa | histórico de snapshots |
+| POST | `/auth/google/start` | admin/co-admin da empresa | gera URL oficial do Google |
+| GET | `/auth/google/callback` | Google | recebe o código e conecta a empresa |
+| GET | `/api/google/status?brand=...` | escopo da empresa | estado real, sem segredos |
+| GET | `/api/google/options?brand=...` | admin/co-admin | propriedades, sites e canais da conta |
+| POST | `/api/google/select` | admin/co-admin | escolhe conta e lê o dado real |
+| GET | `/api/metrics/google?brand=...` | escopo da empresa | snapshot com fonte e hora |
+| POST | `/api/disconnect/google` | admin/co-admin | revoga e zera a empresa |
 | POST | `/auth/holding` | primeira conta ou chave admin | cria holding + administrador |
 | POST | `/auth/login` | conta corporativa | login individual com sessão segura |
 | GET | `/api/accounts` | administrador/coadministrador | contas da mesma holding |

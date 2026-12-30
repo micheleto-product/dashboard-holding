@@ -57,6 +57,18 @@ export function loadConfig(env = process.env) {
       apiVersion: env.WHATSAPP_API_VERSION || "v21.0",
       autoReply: env.WHATSAPP_AUTO_REPLY === "true",
     },
+    // Google gratuito em um OAuth: Analytics 4, Search Console e YouTube.
+    // Google Ads exige ainda o token de desenvolvedor aprovado (grátis,
+    // mas com aprovação do Google); sem ele o Ads fica aguardando token.
+    google: {
+      clientId: env.GOOGLE_CLIENT_ID || "",
+      clientSecret: env.GOOGLE_CLIENT_SECRET || "",
+      redirectUri:
+        env.GOOGLE_REDIRECT_URI ||
+        (productionOrigin ? `${productionOrigin}/api/auth/google/callback` : ""),
+      adsDeveloperToken: env.GOOGLE_ADS_DEVELOPER_TOKEN || "",
+      adsApiVersion: env.GOOGLE_ADS_API_VERSION || "v18",
+    },
     tokenEncryptionKey: env.TOKEN_ENCRYPTION_KEY || "",
     adminApiKey: strongSecret(env.ADMIN_API_KEY),
     // Chaves de leitura por empresa: "chave:empresa1,empresa2;outra:empresa3"
@@ -95,6 +107,14 @@ export function loadConfig(env = process.env) {
     ["LINKEDIN_REDIRECT_URI", config.linkedin.redirectUri],
     ["TOKEN_ENCRYPTION_KEY", config.tokenEncryptionKey],
     ["ADMIN_API_KEY", config.adminApiKey],
+  ]
+    .filter(([, v]) => !v)
+    .map(([k]) => k);
+  config.missingForGoogle = [
+    ["GOOGLE_CLIENT_ID", config.google.clientId],
+    ["GOOGLE_CLIENT_SECRET", config.google.clientSecret],
+    ["GOOGLE_REDIRECT_URI", config.google.redirectUri],
+    ["TOKEN_ENCRYPTION_KEY", config.tokenEncryptionKey],
   ]
     .filter(([, v]) => !v)
     .map(([k]) => k);

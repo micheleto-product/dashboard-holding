@@ -26,6 +26,18 @@ import {
 } from "./security.mjs";
 import { LINKEDIN_BRAND, syncLinkedIn } from "./sync.mjs";
 import {
+  buildGoogleAuthorizeUrl,
+  exchangeGoogleCode,
+  fetchGoogleUserInfo,
+  googleScopes,
+  listGa4Properties,
+  listGoogleAdsCustomers,
+  listSearchConsoleSites,
+  listYoutubeChannels,
+  revokeGoogleToken,
+} from "./google.mjs";
+import { freshGoogleConnection, syncGoogle } from "./google-sync.mjs";
+import {
   auditEntry,
   buildOptIn,
   buildTemplatePayload,
@@ -53,7 +65,7 @@ export function canonicalPath(path) {
   if (path === "/api/health") return "/health";
   if (path.startsWith("/api/auth/")) return path.slice(4);
   if (path.startsWith("/api/cron/")) return path.slice(4);
-  for (const alias of ["/accounts", "/status", "/metrics/", "/sync/", "/disconnect/"]) {
+  for (const alias of ["/accounts", "/status", "/metrics/", "/sync/", "/disconnect/", "/google/"]) {
     if (path === alias.replace(/\/$/, "") || path.startsWith(alias)) return `/api${path}`;
   }
   return path;
@@ -280,6 +292,8 @@ export function createHandler({ config, store, fetchImpl = fetch }) {
           ...base,
           persistence: config.persistence || "local-file",
           linkedinConfigured: config.missingForOAuth.length === 0,
+          googleConfigured: config.missingForGoogle.length === 0,
+          googleMissingConfig: config.missingForGoogle,
           linkedinMissingConfig: config.missingForOAuth,
           redirectUri: config.linkedin.redirectUri || null,
         });
@@ -624,6 +638,190 @@ export function createHandler({ config, store, fetchImpl = fetch }) {
         });
       }
 
+
+
+      // Google gratuito em um toque (Analytics 4, Search Console, YouTube;
+      // Google Ads com token de desenvolvedor aprovado). Uma conexão por
+      // empresa, isolamento total, leitura frequente com fonte e hora.
+      const googleBrand = (value) => (KNOWN_BRANDS.includes(value) ? value : null);
+      if (req.method === "POST" && path === "/auth/google/start") {
+        const body = await readBody(req).catch(() => null);
+        const brand = googleBrand(body?.brand);
+        if (!brand) return fail(req, res, 400, "unknown_brand");
+        const actor = await requireActor(req, res, { adminOnly: true, brand });
+        if (!actor) return;
+        if (config.missingForGoogle.length) {
+          return send(req, res, 503, { ok: false, error: "oauth_not_configured", missingConfig: config.missingForGoogle });
+        }
+        const state = signedState(stateSecret, STATE_TTL_MS, Date.now(), {
+          kind: actor.kind, userId: actor.user?.id || null,
+          holdingId: actor.user?.holdingId || null, brand, channel: "google",
+        });
+        return send(req, res, 200, { ok: true, authorizeUrl: buildGoogleAuthorizeUrl(config, state), expiresInSeconds: STATE_TTL_MS / 1000 });
+      }
+
+      if (req.method === "GET" && path === "/auth/google/callback") {
+        const code = url.searchParams.get("code") || "";
+        const state = url.searchParams.get("state") || "";
+        const oauthError = url.searchParams.get("error");
+        const claims = parseSignedState(state, stateSecret);
+        const validState = claims !== null && claims.channel === "google" && googleBrand(claims.brand) && !usedStates.has(state);
+        if (validState) { usedStates.add(state); if (usedStates.size > 1000) usedStates.clear(); }
+        if (!validState) { log("warn", "oauth google callback inválido", { ip }); return fail(req, res, 400, "invalid_oauth_callback"); }
+        if (claims.kind === "session") {
+          const actor = await sessionUser(req);
+          if (!actor || actor.id !== claims.userId || actor.holdingId !== claims.holdingId || !canManageAccounts(actor)) {
+            log("warn", "oauth google retorno de outra sessão recusado", { ip });
+            return fail(req, res, 403, "oauth_session_mismatch");
+          }
+        }
+        if (oauthError) return redirect(res, config.frontendRedirectUrl, "google=recusado");
+        if (!code) return fail(req, res, 400, "invalid_oauth_callback");
+        const token = await exchangeGoogleCode(config, code, fetchImpl);
+        const user = await fetchGoogleUserInfo(token.access_token, fetchImpl).catch(() => ({}));
+        const previous = await store.loadProviderConnection("google", claims.brand);
+        await store.saveProviderConnection("google", claims.brand, {
+          accessToken: token.access_token,
+          // Reconectar sem refresh novo mantém o refresh anterior válido.
+          refreshToken: token.refresh_token || previous?.refreshToken || null,
+          scope: token.scope || googleScopes(config),
+          expiresAt: Date.now() + (token.expires_in || 3600) * 1000,
+          accountEmail: user.email || null,
+          accountName: user.name || null,
+          brand: claims.brand,
+          holdingId: claims.holdingId || null,
+          connectedBy: claims.userId || "api-admin",
+          connectedAt: new Date().toISOString(),
+          selection: previous?.selection || {},
+        });
+        log("info", "google conectado via oauth", { brand: claims.brand });
+        return redirect(res, config.frontendRedirectUrl, "google=conectado");
+      }
+
+      if (req.method === "GET" && path === "/api/google/status") {
+        const brand = googleBrand(url.searchParams.get("brand"));
+        if (!brand) return fail(req, res, 400, "unknown_brand");
+        const actor = await requireActor(req, res, { brand });
+        if (!actor) return;
+        const connection = await store.loadProviderConnection("google", brand);
+        return send(req, res, 200, {
+          ok: true, brand,
+          google: {
+            configured: config.missingForGoogle.length === 0,
+            missingConfig: actor.role === "admin" ? config.missingForGoogle : undefined,
+            connected: Boolean(connection?.accessToken || connection?.refreshToken),
+            accountEmail: connection?.accountEmail || null,
+            accountName: connection?.accountName || null,
+            connectedAt: connection?.connectedAt || null,
+            selection: connection?.selection || {},
+            adsReady: Boolean(config.google.adsDeveloperToken),
+          },
+        });
+      }
+
+      if (req.method === "GET" && path === "/api/google/options") {
+        const brand = googleBrand(url.searchParams.get("brand"));
+        if (!brand) return fail(req, res, 400, "unknown_brand");
+        if (!(await requireActor(req, res, { adminOnly: true, brand }))) return;
+        const connection = await freshGoogleConnection({ config, store, brand, fetchImpl }).catch(() => null);
+        if (!connection?.accessToken) return fail(req, res, 409, "not_connected");
+        const errors = {};
+        const read = async (name, fn) => { try { return await fn(); } catch (err) { errors[name] = err.status ? `http_${err.status}` : "network_error"; return []; } };
+        const [ga4, searchConsole, youtube, googleAds] = await Promise.all([
+          read("ga4", () => listGa4Properties(connection.accessToken, fetchImpl)),
+          read("searchConsole", () => listSearchConsoleSites(connection.accessToken, fetchImpl)),
+          read("youtube", () => listYoutubeChannels(connection.accessToken, fetchImpl)),
+          config.google.adsDeveloperToken
+            ? read("googleAds", () => listGoogleAdsCustomers(config, connection.accessToken, fetchImpl))
+            : [],
+        ]);
+        return send(req, res, 200, { ok: true, brand, options: { ga4, searchConsole, youtube, googleAds }, errors });
+      }
+
+      if (req.method === "POST" && path === "/api/google/select") {
+        const body = await readBody(req).catch(() => null);
+        const brand = googleBrand(body?.brand);
+        if (!brand) return fail(req, res, 400, "unknown_brand");
+        if (!(await requireActor(req, res, { adminOnly: true, brand }))) return;
+        const connection = await freshGoogleConnection({ config, store, brand, fetchImpl }).catch(() => null);
+        if (!connection?.accessToken) return fail(req, res, 409, "not_connected");
+        // Só aceita conta/propriedade que a conta conectada realmente enxerga.
+        const [ga4, sites, channels, ads] = await Promise.all([
+          listGa4Properties(connection.accessToken, fetchImpl).catch(() => []),
+          listSearchConsoleSites(connection.accessToken, fetchImpl).catch(() => []),
+          listYoutubeChannels(connection.accessToken, fetchImpl).catch(() => []),
+          config.google.adsDeveloperToken ? listGoogleAdsCustomers(config, connection.accessToken, fetchImpl).catch(() => []) : [],
+        ]);
+        const pick = (list, id) => (id == null || id === "" ? null : list.find((o) => o.id === String(id)) || undefined);
+        const ga4Pick = pick(ga4, body.ga4PropertyId);
+        const scPick = pick(sites, body.searchConsoleSite);
+        const ytPick = pick(channels, body.youtubeChannelId);
+        const adsPick = pick(ads, body.googleAdsCustomerId);
+        if ([ga4Pick, scPick, ytPick, adsPick].some((v) => v === undefined)) return fail(req, res, 400, "unknown_selection");
+        const selection = {
+          ga4PropertyId: ga4Pick?.id || null, ga4PropertyName: ga4Pick?.name || null,
+          searchConsoleSite: scPick?.id || null,
+          youtubeChannelId: ytPick?.id || null, youtubeChannelName: ytPick?.name || null,
+          googleAdsCustomerId: adsPick?.id || null,
+        };
+        await store.saveProviderConnection("google", brand, { ...connection, selection });
+        const result = await syncGoogle({ config, store, brand, fetchImpl }).catch(() => ({ ok: false }));
+        return send(req, res, 200, { ok: true, brand, selection, snapshot: result.snapshot || null });
+      }
+
+
+      // Atualização frequente do Google: cron diário do Hobby + leitura ao
+      // abrir quando o snapshot envelhece. Não é tempo real instantâneo.
+      if (req.method === "GET" && path === "/cron/google") {
+        const bearer = (req.headers.authorization || "").replace(/^Bearer\s+/i, "");
+        const cronOk = config.cronSecret && safeEqual(bearer, config.cronSecret);
+        if (!cronOk && !requireAuth(req, res, { adminOnly: true })) return;
+        const results = {};
+        for (const brand of KNOWN_BRANDS) {
+          const result = await syncGoogle({ config, store, brand, fetchImpl }).catch(() => ({ ok: false, reason: "sync_failed" }));
+          results[brand] = result.ok ? "ok" : result.reason || "sync_failed";
+        }
+        return send(req, res, 200, { ok: true, results });
+      }
+
+      if (req.method === "POST" && path === "/api/sync/google") {
+        const body = await readBody(req).catch(() => null);
+        const brand = googleBrand(body?.brand);
+        if (!brand) return fail(req, res, 400, "unknown_brand");
+        if (!(await requireActor(req, res, { adminOnly: true, brand }))) return;
+        const result = await syncGoogle({ config, store, brand, fetchImpl });
+        return send(req, res, result.ok ? 200 : 409, result);
+      }
+
+      if (req.method === "GET" && path === "/api/metrics/google") {
+        const brand = googleBrand(url.searchParams.get("brand"));
+        if (!brand) return fail(req, res, 400, "unknown_brand");
+        if (!(await requireActor(req, res, { brand }))) return;
+        let latest = await store.latestSnapshot(`google:${brand}`);
+        const connected = Boolean((await store.loadProviderConnection("google", brand))?.accessToken);
+        const stale = !latest || Date.now() - new Date(latest.fetchedAt).getTime() > config.syncIntervalMinutes * 60_000;
+        if (stale && connected) {
+          const result = await syncGoogle({ config, store, brand, fetchImpl }).catch(() => null);
+          if (result?.ok) latest = result.snapshot;
+        }
+        return send(req, res, 200, { ok: true, brand, connected, snapshot: latest });
+      }
+
+      if (req.method === "POST" && path === "/api/disconnect/google") {
+        const body = await readBody(req).catch(() => null);
+        const brand = googleBrand(body?.brand);
+        if (!brand) return fail(req, res, 400, "unknown_brand");
+        if (!(await requireActor(req, res, { adminOnly: true, brand }))) return;
+        const connection = await store.loadProviderConnection("google", brand);
+        let revoked = false;
+        if (connection?.refreshToken || connection?.accessToken) {
+          revoked = await revokeGoogleToken(connection.refreshToken || connection.accessToken, fetchImpl).catch(() => false);
+        }
+        await store.clearProviderConnection("google", brand);
+        const snapshotsRemoved = await store.clearSnapshots(`google:${brand}`);
+        log("info", "google desconectado e zerado pelo admin", { brand, revoked: String(revoked), snapshotsRemoved });
+        return send(req, res, 200, { ok: true, connected: false, revoked, snapshotsRemoved, snapshot: null });
+      }
 
       // WhatsApp Business Platform oficial (Meta Cloud API). Preparado e
       // fail-closed: sem conta/número aprovados por Guilherme e sem as
