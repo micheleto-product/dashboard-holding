@@ -9,6 +9,7 @@ import {
   Instagram,
   Linkedin,
   Megaphone,
+  MessageCircle,
   Music2,
   Search,
   Webhook,
@@ -31,6 +32,7 @@ import { Label } from "@/components/ui/label";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { BRANDS } from "@/lib/bi/brands";
 import { LINKEDIN_CONNECTOR } from "@/lib/bi/media-connectors";
+import { WHATSAPP_CONNECTOR } from "@/lib/bi/whatsapp";
 import type { Tone } from "@/lib/bi/types";
 import { cn } from "@/lib/utils";
 import { useAppState } from "./app-state";
@@ -127,6 +129,21 @@ const INTEGRATIONS: IntegrationDef[] = [
     ],
   },
   {
+    id: "whatsapp",
+    name: "WhatsApp Business",
+    description: "Resumo e IA do Sinal no WhatsApp, só com opt-in",
+    icon: MessageCircle,
+    prepared: true,
+    notice: `${WHATSAPP_CONNECTOR.statusDetail}. Fonte atual: ${WHATSAPP_CONNECTOR.currentSource}. ${WHATSAPP_CONNECTOR.nextStep} ${WHATSAPP_CONNECTOR.safeguards.join(". ")}.`,
+    fields: [
+      {
+        key: "number",
+        label: "Número WhatsApp Business (quando aprovado na Meta)",
+        placeholder: "+55 11 90000-0000",
+      },
+    ],
+  },
+  {
     id: "tiktok",
     name: "TikTok",
     description: "Vídeos, alcance e engajamento",
@@ -154,7 +171,13 @@ const NOT_CONNECTED: Status = { label: "Não conectado", tone: "neutral", sync: 
 function initialStatus(brandId: string, integrationId: string): Status {
   // Honestidade: nenhuma integração sem fonte real aparece conectada.
   if (integrationId === "linkedin" && brandId === LINKEDIN_CONNECTOR.brandId)
-    return { label: LINKEDIN_CONNECTOR.statusLabel, tone: "warning", sync: "leitura real 15/12/2026" };
+    return {
+      label: LINKEDIN_CONNECTOR.statusLabel,
+      tone: "warning",
+      sync: "leitura real 15/12/2026",
+    };
+  if (integrationId === "whatsapp")
+    return { label: WHATSAPP_CONNECTOR.statusLabel, tone: "warning", sync: "sem conta conectada" };
   return { label: "Não conectado", tone: "neutral", sync: "sem fonte real" };
 }
 
@@ -212,7 +235,8 @@ function IntegrationRow({
   const isPersonalLinkedIn = def.id === "linkedin" && brandId === LINKEDIN_CONNECTOR.brandId;
   const isLockedLinkedIn = def.id === "linkedin" && !isPersonalLinkedIn;
   const filled =
-    !isLockedLinkedIn && def.fields.filter((f) => !f.secret).every((f) => (values[f.key] ?? "").trim().length > 0);
+    !isLockedLinkedIn &&
+    def.fields.filter((f) => !f.secret).every((f) => (values[f.key] ?? "").trim().length > 0);
 
   return (
     <Collapsible open={open} onOpenChange={setOpen} className="rounded-lg border bg-card">
@@ -297,11 +321,21 @@ function IntegrationRow({
                 disabled={!filled}
                 onClick={() =>
                   def.prepared
-                    ? toast.success("LinkedIn com dados reais", {
+                    ? toast.success(
+                        def.id === "whatsapp"
+                          ? "WhatsApp preparado, não conectado"
+                          : "LinkedIn com dados reais",
+                        {
+                          description:
+                            def.id === "whatsapp"
+                              ? "Base oficial pronta no servidor. Falta conta e número aprovados na Meta; nenhum envio acontece antes disso."
+                              : "LinkedIn pessoal fica na Micheleto Growth. Leitura real registrada; API oficial ainda não autorizada.",
+                        },
+                      )
+                    : toast(`${def.name} ainda não conectado`, {
                         description:
-                          "LinkedIn pessoal fica na Micheleto Growth. Leitura real registrada; API oficial ainda não autorizada.",
+                          "Preparo registrado nesta sessão. Nenhuma fonte real foi testada.",
                       })
-                    : toast(`${def.name} ainda não conectado`, { description: "Preparo registrado nesta sessão. Nenhuma fonte real foi testada." })
                 }
               >
                 {def.prepared ? "Verificar preparo" : "Testar conexão"}
@@ -312,19 +346,38 @@ function IntegrationRow({
                 onClick={() => {
                   onStatus(
                     def.prepared
-                      ? {
-                          label: LINKEDIN_CONNECTOR.statusLabel,
+                      ? def.id === "whatsapp"
+                        ? {
+                            label: WHATSAPP_CONNECTOR.statusLabel,
+                            tone: "warning",
+                            sync: "sem conta conectada",
+                          }
+                        : {
+                            label: LINKEDIN_CONNECTOR.statusLabel,
+                            tone: "warning",
+                            sync: "leitura real 15/12/2026",
+                          }
+                      : {
+                          label: "Preparado · não conectado",
                           tone: "warning",
-                          sync: "leitura real 15/12/2026",
-                        }
-                      : { label: "Preparado · não conectado", tone: "warning", sync: "sem fonte real" },
+                          sync: "sem fonte real",
+                        },
                   );
                   setOpen(false);
-                  toast.success(def.prepared ? "LinkedIn com dados reais" : `${def.name} salvo`, {
-                    description: def.prepared
-                      ? "Micheleto Growth, sem senha e sem API oficial ainda. Fonte atual: leitura real de 15/12/2026."
-                      : "Preparo só nesta sessão. Não é conexão real e nenhum token foi salvo.",
-                  });
+                  toast.success(
+                    def.prepared
+                      ? def.id === "whatsapp"
+                        ? "WhatsApp preparado, não conectado"
+                        : "LinkedIn com dados reais"
+                      : `${def.name} salvo`,
+                    {
+                      description: def.prepared
+                        ? def.id === "whatsapp"
+                          ? "Preparo só nesta sessão. Conta, número e custo na Meta ainda dependem de aprovação."
+                          : "Micheleto Growth, sem senha e sem API oficial ainda. Fonte atual: leitura real de 15/12/2026."
+                        : "Preparo só nesta sessão. Não é conexão real e nenhum token foi salvo.",
+                    },
+                  );
                 }}
               >
                 {def.prepared ? "Salvar preparo" : "Salvar"}
