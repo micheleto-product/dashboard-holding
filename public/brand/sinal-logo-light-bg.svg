@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="360" viewBox="0 0 1200 360" role="img" aria-labelledby="title desc">
+  <title id="title">Sinal · Growth Intelligence</title>
+  <desc id="desc">Logo própria do Sinal: barras de sinal ascendentes, linha de decisão e nó no pico, sem o M da Micheleto Company.</desc>
+  <g transform="translate(10 10) scale(0.664)"><g>
+    <path d="M96 392 V334 Q96 308 122 308 Q148 308 148 334 V392 Z" fill="#1456B8"/>
+    <path d="M182 392 V272 Q182 246 208 246 Q234 246 234 272 V392 Z" fill="#1D6FE0"/>
+    <path d="M268 392 V210 Q268 184 294 184 Q320 184 320 210 V392 Z" fill="#22B8CF"/>
+    <path d="M354 392 V148 Q354 122 380 122 Q406 122 406 148 V392 Z" fill="#7FE3B1"/>
+  </g>
+  <path d="M82 338 L430 108" stroke="#030C18" stroke-opacity="0.35" stroke-width="34" stroke-linecap="round"/>
+  <path d="M82 330 L430 100" stroke="#F4F8FC" stroke-width="30" stroke-linecap="round"/>
+  <g fill="none" stroke="#7FE3B1" stroke-linecap="round">
+    <path d="M444.9 58.7 A44 44 0 0 1 471.9 113.6" stroke-opacity="0.59" stroke-width="10"/>
+    <path d="M451.6 39.9 A64 64 0 0 1 490.9 119.8" stroke-opacity="0.31" stroke-width="10"/>
+  </g>
+  <circle cx="294" cy="190" r="27" fill="#07182E" stroke="#7FE3B1" stroke-width="11"/>
+  <circle cx="294" cy="190" r="9" fill="#F4F8FC"/>
+  <circle cx="430" cy="100" r="24" fill="#7FE3B1" stroke="#07182E" stroke-width="8"/>
+  </g>
+  <text x="380" y="190" font-family="Sora, Inter, Arial, sans-serif" font-size="150" font-weight="700" fill="#07182E">Sinal</text>
+  <text x="386" y="272" font-family="Inter, Arial, sans-serif" font-size="40" font-weight="700" letter-spacing="6" fill="#1D6FE0">GROWTH INTELLIGENCE</text>
+</svg>
