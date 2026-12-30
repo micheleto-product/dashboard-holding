@@ -12,7 +12,7 @@ import {
   generateRecoveryCodes,
   generateTotpSecret,
   hashRecoveryCode,
-  verifyTotp,
+  totpStep,
   RateLimiter,
   SECURITY_HEADERS,
   authenticate,
@@ -55,6 +55,7 @@ import {
   TIKTOK_SCOPES,
 } from "./tiktok.mjs";
 import { freshTikTokConnection, syncTikTok } from "./tiktok-sync.mjs";
+import { createBackup } from "./backup.mjs";
 import { applyCrmEvent, crmSnapshot, generateCrmSecret, parseCrmEvent, verifyCrmWebhook } from "./crm.mjs";
 import {
   auditEntry,
@@ -84,7 +85,7 @@ export function canonicalPath(path) {
   if (path === "/api/health") return "/health";
   if (path.startsWith("/api/auth/")) return path.slice(4);
   if (path.startsWith("/api/cron/")) return path.slice(4);
-  for (const alias of ["/accounts", "/status", "/metrics/", "/sync/", "/disconnect/", "/google/", "/meta/", "/tiktok/", "/crm/"]) {
+  for (const alias of ["/accounts", "/status", "/metrics/", "/sync/", "/disconnect/", "/google/", "/meta/", "/tiktok/", "/crm/", "/backup/"]) {
     if (path === alias.replace(/\/$/, "") || path.startsWith(alias)) return `/api${path}`;
   }
   return path;
@@ -130,7 +131,15 @@ export function createHandler({ config, store, fetchImpl = fetch }) {
   const stateSecret = config.sessionSecret || config.adminApiKey; // nunca reusar chave de criptografia de token
   // Defesa extra contra replay na mesma instância; entre instâncias quem
   // garante uso único é o próprio código OAuth do LinkedIn.
-  const usedStates = new Set();
+  const usedStates = new Map(); // state -> expira em (ms); nunca limpa tudo
+  const markStateUsed = (state) => {
+    const now = Date.now();
+    for (const [k, exp] of usedStates) if (exp <= now) usedStates.delete(k);
+    usedStates.set(state, now + STATE_TTL_MS);
+    // Teto de memória: expulsa os mais antigos, nunca zera o conjunto
+    // (zerar reabriria replay de todos os states ainda válidos).
+    while (usedStates.size > 10_000) usedStates.delete(usedStates.keys().next().value);
+  };
 
   function send(req, res, status, body, extraHeaders = {}) {
     const headers = { ...SECURITY_HEADERS, ...extraHeaders };
@@ -168,7 +177,10 @@ export function createHandler({ config, store, fetchImpl = fetch }) {
       chunks.push(chunk);
     }
     if (!chunks.length) return {};
-    return JSON.parse(Buffer.concat(chunks).toString("utf8"));
+    const parsed = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+    // Corpo precisa ser objeto: array/string/número não vira entrada válida.
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("invalid_body");
+    return parsed;
   }
 
   function requireAuth(req, res, { adminOnly = false, brand = null } = {}) {
@@ -213,6 +225,30 @@ export function createHandler({ config, store, fetchImpl = fetch }) {
     return canonical;
   };
 
+  // MFA atual com anti-replay: código TOTP vale uma vez (passo guardado na
+  // conta); recuperação vale uma vez e é apagada ao usar. Retorna o que
+  // precisa ser persistido junto da ação que o código autorizou.
+  async function verifyCurrentMfa(user, code) {
+    const given = String(code || "").trim();
+    if (!given) return { ok: false };
+    if (user.mfaSecretEnc && store.decrypt) {
+      try {
+        const step = totpStep(store.decrypt(user.mfaSecretEnc), given);
+        if (step !== null) {
+          if (Number.isSafeInteger(user.mfaLastUsedStep) && step <= user.mfaLastUsedStep) return { ok: false, replay: true };
+          return { ok: true, mfaLastUsedStep: step };
+        }
+      } catch {}
+    }
+    if (Array.isArray(user.mfaRecoveryHashes)) {
+      const hash = hashRecoveryCode(given);
+      if (user.mfaRecoveryHashes.includes(hash)) {
+        return { ok: true, mfaRecoveryHashes: user.mfaRecoveryHashes.filter((h) => h !== hash), recovery: true };
+      }
+    }
+    return { ok: false };
+  }
+
   // Fila por instância: validar + salvar conta é seção atômica aqui, para
   // dois POSTs concorrentes não apagarem um ao outro no read-modify-write.
   // Entre instâncias serverless, o fechamento completo pede CAS no KV.
@@ -236,6 +272,10 @@ export function createHandler({ config, store, fetchImpl = fetch }) {
     }
     const user = await sessionUser(req);
     if (!user) { fail(req, res, 401, "unauthorized"); return null; }
+    // Isolamento entre holdings: as empresas/conexões atuais são da
+    // Micheleto Company. Outra holding não lê, conecta nem exporta backup
+    // delas até existir isolamento multi-tenant de verdade no servidor.
+    if (user.holdingId !== "micheleto-company") { fail(req, res, 403, "forbidden_holding"); return null; }
     if (adminOnly && !canManageAccounts(user)) { fail(req, res, 403, "forbidden"); return null; }
     if (brand && !(user.brands?.includes("*") || user.brands?.includes(brand))) {
       fail(req, res, 403, "forbidden_brand"); return null;
@@ -259,6 +299,13 @@ export function createHandler({ config, store, fetchImpl = fetch }) {
       if (["POST", "PATCH", "PUT", "DELETE"].includes(req.method) && path !== "/api/crm/webhook" && path !== "/api/whatsapp/webhook") {
         const origin = req.headers.origin;
         if (origin && origin !== config.frontendOrigin) return fail(req, res, 403, "origin_not_allowed");
+        // Mutação autenticada por cookie exige JSON: formulário cross-site
+        // não consegue mandar application/json sem preflight (CSRF).
+        const hasSessionCookie = /(?:^|;\s*)sinal_session=/.test(req.headers.cookie || "");
+        const contentType = String(req.headers["content-type"] || "").toLowerCase();
+        if (hasSessionCookie && !contentType.startsWith("application/json")) {
+          return fail(req, res, 403, "json_required");
+        }
       }
 
       if (req.method === "OPTIONS") { const origin=req.headers.origin; if(origin && origin!==config.frontendOrigin) return fail(req,res,403,"origin_not_allowed"); return send(req,res,204,{}); }
@@ -305,7 +352,7 @@ export function createHandler({ config, store, fetchImpl = fetch }) {
         // Detalhe operacional só para quem já está dentro (admin/co-admin ou
         // chave admin). Anônimo não recebe e-mail do Dono nem config faltante.
         const actor = await sessionUser(req);
-        const detailed = authenticate(req, config)?.role === "admin" || canManageAccounts(actor);
+        const detailed = authenticate(req, config)?.role === "admin" || (canManageAccounts(actor) && actor.holdingId === "micheleto-company");
         if (!detailed) return send(req, res, 200, base);
         return send(req, res, 200, {
           ...base,
@@ -344,17 +391,14 @@ export function createHandler({ config, store, fetchImpl = fetch }) {
         // Código de recuperação vale uma vez e é apagado ao usar.
         if (user.mfaEnabled === true) {
           const code = String(body.totp || body.mfaCode || "").trim();
-          let mfaOk = false;
-          if (code && user.mfaSecretEnc && store.decrypt) {
-            try { mfaOk = verifyTotp(store.decrypt(user.mfaSecretEnc), code); } catch { mfaOk = false; }
-          }
-          if (!mfaOk && code && Array.isArray(user.mfaRecoveryHashes)) {
-            const hash = hashRecoveryCode(code);
-            if (user.mfaRecoveryHashes.includes(hash)) {
-              mfaOk = true;
-              await saveStoredAccount({ ...user, mfaRecoveryHashes: user.mfaRecoveryHashes.filter((h) => h !== hash) });
-              log("warn", "codigo de recuperacao MFA usado", { user: user.id });
-            }
+          const mfa = code ? await verifyCurrentMfa(user, code) : { ok: false };
+          const mfaOk = mfa.ok;
+          if (mfaOk) {
+            // Persiste o consumo (passo TOTP ou código de recuperação)
+            // antes de abrir a sessão: replay não entra de novo.
+            const { ok: _ok, recovery, ...consumed } = mfa;
+            await saveStoredAccount({ ...user, ...consumed });
+            if (recovery) log("warn", "codigo de recuperacao MFA usado", { user: user.id });
           }
           if (!mfaOk) {
             if (code) {
@@ -386,8 +430,7 @@ export function createHandler({ config, store, fetchImpl = fetch }) {
         const body = await readBody(req).catch(() => null);
         if (String(body?.confirm || "") !== "EXCLUIR") return fail(req, res, 400, "delete_confirm_required");
         const passwordOk = authenticateCorporateUser(await allCorporateUsers(), user.email, body?.password || "")?.id === user.id;
-        let codeOk = user.mfaEnabled !== true;
-        if (!codeOk && user.mfaSecretEnc && store.decrypt) { try { codeOk = verifyTotp(store.decrypt(user.mfaSecretEnc), body?.code); } catch {} }
+        const codeOk = user.mfaEnabled !== true || (await verifyCurrentMfa(user, body?.code)).ok;
         if (!passwordOk || !codeOk) return fail(req, res, 401, "delete_invalid");
         const stored = store.loadAccounts ? await store.loadAccounts() : [];
         if (store.saveAccounts) await store.saveAccounts(stored.filter((u) => u.id !== user.id && !(isOwnerEmail(user.email) && isOwnerEmail(u.email))));
@@ -395,15 +438,26 @@ export function createHandler({ config, store, fetchImpl = fetch }) {
         return send(req, res, 200, { ok: true, deleted: true }, { "set-cookie": clearSessionCookie });
       }
 
-      // MFA por autenticador (grátis): ativar exige sessão + código válido;
-      // segredo fica criptografado no servidor e só aparece uma vez no setup.
+      // MFA por autenticador (grátis): iniciar/trocar exige sessão + senha
+      // atual (e código atual quando já ativo), para sessão roubada não
+      // trocar o autenticador e trancar o dono fora. Segredo criptografado
+      // no servidor, aparece uma vez no setup.
       if (req.method === "POST" && path === "/auth/mfa/setup") {
         const user = await sessionUser(req);
         if (!user) return fail(req, res, 401, "unauthorized");
         if (!store.encrypt) return fail(req, res, 503, "mfa_not_configured");
-        await readBody(req).catch(() => ({}));
+        const body = await readBody(req).catch(() => null);
+        const passwordOk = authenticateCorporateUser(await allCorporateUsers(), user.email, body?.password || "")?.id === user.id;
+        if (!passwordOk) return fail(req, res, 401, "mfa_setup_password_required");
+        let consumed = {};
+        if (user.mfaEnabled === true) {
+          const mfa = await verifyCurrentMfa(user, body?.code);
+          if (!mfa.ok) return fail(req, res, 401, "mfa_invalid");
+          const { ok: _ok, recovery: _recovery, ...rest } = mfa;
+          consumed = rest;
+        }
         const secret = generateTotpSecret();
-        await saveStoredAccount({ ...user, mfaPendingSecretEnc: store.encrypt(secret) });
+        await saveStoredAccount({ ...user, ...consumed, mfaPendingSecretEnc: store.encrypt(secret) });
         const label = encodeURIComponent(`Sinal:${user.email}`);
         return send(req, res, 200, { ok: true, secret, otpauthUrl: `otpauth://totp/${label}?secret=${secret}&issuer=Sinal&digits=6&period=30` });
       }
@@ -414,9 +468,10 @@ export function createHandler({ config, store, fetchImpl = fetch }) {
         if (!user.mfaPendingSecretEnc || !store.decrypt) return fail(req, res, 409, "mfa_setup_required");
         let secret = null;
         try { secret = store.decrypt(user.mfaPendingSecretEnc); } catch { return fail(req, res, 503, "mfa_not_configured"); }
-        if (!verifyTotp(secret, body?.code)) return fail(req, res, 401, "mfa_invalid");
+        const step = totpStep(secret, body?.code);
+        if (step === null) return fail(req, res, 401, "mfa_invalid");
         const recoveryCodes = generateRecoveryCodes();
-        const next = { ...user, mfaEnabled: true, mfaSecretEnc: user.mfaPendingSecretEnc, mfaRecoveryHashes: recoveryCodes.map(hashRecoveryCode), sessionVersion: (user.sessionVersion || 1) + 1 };
+        const next = { ...user, mfaEnabled: true, mfaSecretEnc: user.mfaPendingSecretEnc, mfaRecoveryHashes: recoveryCodes.map(hashRecoveryCode), mfaLastUsedStep: step, sessionVersion: (user.sessionVersion || 1) + 1 };
         delete next.mfaPendingSecretEnc;
         await saveStoredAccount(next);
         log("info", "MFA ativado", { user: user.id });
@@ -428,11 +483,10 @@ export function createHandler({ config, store, fetchImpl = fetch }) {
         if (!user) return fail(req, res, 401, "unauthorized");
         const body = await readBody(req).catch(() => null);
         const passwordOk = authenticateCorporateUser(await allCorporateUsers(), user.email, body?.password || "")?.id === user.id;
-        let codeOk = false;
-        if (user.mfaSecretEnc && store.decrypt) { try { codeOk = verifyTotp(store.decrypt(user.mfaSecretEnc), body?.code); } catch {} }
+        const codeOk = (await verifyCurrentMfa(user, body?.code)).ok;
         if (!passwordOk || !codeOk) return fail(req, res, 401, "mfa_disable_invalid");
         const next = { ...user, mfaEnabled: false, sessionVersion: (user.sessionVersion || 1) + 1 };
-        delete next.mfaSecretEnc; delete next.mfaPendingSecretEnc; delete next.mfaRecoveryHashes;
+        delete next.mfaSecretEnc; delete next.mfaPendingSecretEnc; delete next.mfaRecoveryHashes; delete next.mfaLastUsedStep;
         await saveStoredAccount(next);
         log("warn", "MFA desativado", { user: user.id });
         return send(req, res, 200, { ok: true, user: publicUser(next) }, { "set-cookie": sessionCookie(createSessionToken(next, config.sessionSecret)) });
@@ -469,6 +523,23 @@ export function createHandler({ config, store, fetchImpl = fetch }) {
         log("info", "holding criada com administrador", { holding: account.holdingId, user: account.id });
         return send(req, res, 201, { ok: true, user: publicUser(account) }, { "set-cookie": sessionCookie(token) });
       }
+      // Backup criptografado: só admin/co-admin ou chave admin. O arquivo
+      // sai criptografado com a chave do servidor e checksum; restaurar é
+      // só por comando do dono (backup-cli), nunca por esta API.
+      if (req.method === "GET" && path === "/api/backup/export") {
+        if (!(await requireActor(req, res, { adminOnly: true }))) return;
+        try {
+          const backup = await createBackup(store);
+          const day = backup.createdAt.slice(0, 10);
+          log("info", "backup exportado pelo admin", { createdAt: backup.createdAt });
+          return send(req, res, 200, backup, {
+            "content-disposition": `attachment; filename="sinal-backup-${day}.json"`,
+          });
+        } catch {
+          return fail(req, res, 503, "backup_unavailable");
+        }
+      }
+
       if (req.method === "GET" && path === "/api/accounts") {
         const actor = await sessionUser(req);
         if (!actor) return fail(req, res, 401, "unauthorized");
@@ -544,8 +615,8 @@ export function createHandler({ config, store, fetchImpl = fetch }) {
         const state = url.searchParams.get("state") || "";
         const oauthError = url.searchParams.get("error");
         const claims = parseSignedState(state, stateSecret);
-        const validState = claims !== null && !usedStates.has(state);
-        if (validState) { usedStates.add(state); if (usedStates.size > 1000) usedStates.clear(); }
+        const validState = claims !== null && claims.channel === "linkedin" && claims.brand === LINKEDIN_BRAND && !usedStates.has(state);
+        if (validState) markStateUsed(state);
         if (!validState) {
           log("warn", "oauth linkedin callback inválido", { ip });
           return fail(req, res, 400, "invalid_oauth_callback");
@@ -689,7 +760,7 @@ export function createHandler({ config, store, fetchImpl = fetch }) {
         const oauthError = url.searchParams.get("error");
         const claims = parseSignedState(state, stateSecret);
         const validState = claims !== null && claims.channel === "google" && googleBrand(claims.brand) && !usedStates.has(state);
-        if (validState) { usedStates.add(state); if (usedStates.size > 1000) usedStates.clear(); }
+        if (validState) markStateUsed(state);
         if (!validState) { log("warn", "oauth google callback inválido", { ip }); return fail(req, res, 400, "invalid_oauth_callback"); }
         if (claims.kind === "session") {
           const actor = await sessionUser(req);
@@ -876,7 +947,7 @@ export function createHandler({ config, store, fetchImpl = fetch }) {
         const oauthError = url.searchParams.get("error");
         const claims = parseSignedState(state, stateSecret);
         const validState = claims !== null && claims.channel === "meta" && googleBrand(claims.brand) && !usedStates.has(state);
-        if (validState) { usedStates.add(state); if (usedStates.size > 1000) usedStates.clear(); }
+        if (validState) markStateUsed(state);
         if (!validState) { log("warn", "oauth meta callback inválido", { ip }); return fail(req, res, 400, "invalid_oauth_callback"); }
         if (claims.kind === "session") {
           const actor = await sessionUser(req);
@@ -1038,7 +1109,7 @@ export function createHandler({ config, store, fetchImpl = fetch }) {
         const oauthError = url.searchParams.get("error");
         const claims = parseSignedState(state, stateSecret);
         const validState = claims !== null && claims.channel === "tiktok" && googleBrand(claims.brand) && !usedStates.has(state);
-        if (validState) { usedStates.add(state); if (usedStates.size > 1000) usedStates.clear(); }
+        if (validState) markStateUsed(state);
         if (!validState) { log("warn", "oauth tiktok callback inválido", { ip }); return fail(req, res, 400, "invalid_oauth_callback"); }
         if (claims.kind === "session") {
           const actor = await sessionUser(req);

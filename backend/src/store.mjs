@@ -26,6 +26,11 @@ export function validateAccountsList(list, name = "accounts") {
 }
 
 
+/** Coleções que entram no backup. login-guard fica fora: é transitório. */
+export const BACKUP_COLLECTIONS = ["accounts","connection","provider-connections","snapshots","whatsapp-opt-ins","whatsapp-audit"];
+const BACKUP_FILES = { accounts:"accounts.json", connection:"connection.json", "provider-connections":"provider-connections.json", snapshots:"snapshots.json", "whatsapp-opt-ins":"whatsapp-opt-ins.json", "whatsapp-audit":"whatsapp-audit.json" };
+const BACKUP_DEFAULTS = { accounts:[], connection:null, "provider-connections":{}, snapshots:{}, "whatsapp-opt-ins":[], "whatsapp-audit":[] };
+
 /** Chave de conexão por provedor e empresa: isolamento entre empresas. */
 export function providerKey(provider, brand) {
   const key = `${provider}:${brand}`;
@@ -238,6 +243,21 @@ export class Store {
     this.#writeJson("snapshots.json", all);
     return removed;
   }
+
+
+  /** Backup: lê as coleções cruas (tokens já criptografados dentro). */
+  async exportCollections() {
+    const out = {};
+    for (const name of BACKUP_COLLECTIONS) out[name] = this.#readJson(BACKUP_FILES[name], BACKUP_DEFAULTS[name]);
+    return out;
+  }
+  async importCollections(collections) {
+    for (const name of BACKUP_COLLECTIONS) {
+      if (!(name in collections)) throw new Error(`backup_missing:${name}`);
+      this.#writeJson(BACKUP_FILES[name], collections[name]);
+    }
+    return BACKUP_COLLECTIONS.length;
+  }
 }
 
 
@@ -352,6 +372,19 @@ export class KvStore extends Store {
     return { start, failures, lockedUntil };
   }
   async loginGuardClear(id) { await this.#command(["DEL", `sinal:login-guard:${id}`]); }
+
+  async exportCollections() {
+    const out = {};
+    for (const name of BACKUP_COLLECTIONS) out[name] = await this.#get(name, BACKUP_DEFAULTS[name]);
+    return out;
+  }
+  async importCollections(collections) {
+    for (const name of BACKUP_COLLECTIONS) {
+      if (!(name in collections)) throw new Error(`backup_missing:${name}`);
+      await this.#set(name, collections[name]);
+    }
+    return BACKUP_COLLECTIONS.length;
+  }
 
   /** Zera só os snapshots da empresa pedida; outras empresas ficam intactas. */
   async clearSnapshots(brand) {

@@ -7,7 +7,8 @@
   "scripts": {
     "start": "node src/server.mjs",
     "sync:once": "node src/sync-once.mjs",
-    "test": "node --test test/*.test.mjs"
+    "test": "node --test test/*.test.mjs",
+    "backup": "node src/backup-cli.mjs"
   },
   "type": "module"
 }
