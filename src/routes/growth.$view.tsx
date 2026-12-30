@@ -140,7 +140,11 @@ function PillarsView({ facts }: { facts: Fact[] }) {
           <Panel
             key={pillar.id}
             title={pillar.name}
-            subtitle={`${summary?.metricsWithData ?? 0} de ${metrics.length} métricas com dado · cobertura ${summary?.coveragePercent ?? 0}% · ${summary?.channelsCovered ?? 0} canais`}
+            subtitle={
+              summary
+                ? `${summary.metricsWithData} de ${metrics.length} métricas com dado · cobertura ${summary.coveragePercent}% · ${summary.channelsCovered} canais`
+                : "Sem dado neste recorte"
+            }
           >
             <ul className="space-y-2 text-sm">
               {metrics.map((metric) => (
@@ -296,7 +300,7 @@ function HeatMapView({ facts }: { facts: Fact[] }) {
                         : undefined
                     }
                   >
-                    <dt className="text-[10px] leading-tight break-words text-muted-foreground">
+                    <dt className="text-[11px] leading-snug break-words text-muted-foreground">
                       {pillar.name}
                     </dt>
                     <dd

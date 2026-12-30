@@ -247,7 +247,7 @@ function AssistantPage() {
       <div className="flex-1 overflow-y-auto py-6">
         {empty ? (
           <div className="flex h-full flex-col items-center justify-center text-center">
-            <span className="bg-brand-gradient mb-5 flex size-12 items-center justify-center rounded-xl text-primary-foreground shadow-lg">
+            <span className="bg-brand-gradient mb-5 flex size-12 items-center justify-center rounded-xl text-[#07182e] shadow-lg">
               <Sparkles className="size-5" />
             </span>
             <h1 className="text-2xl font-semibold tracking-tight">Assistente IA Executivo</h1>
@@ -276,7 +276,7 @@ function AssistantPage() {
                 className={cn("animate-fade-up flex gap-3", m.role === "user" && "justify-end")}
               >
                 {m.role === "assistant" && (
-                  <span className="bg-brand-gradient mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-md text-primary-foreground">
+                  <span className="bg-brand-gradient mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-md text-[#07182e]">
                     <Sparkles className="size-3.5" />
                   </span>
                 )}
@@ -300,7 +300,7 @@ function AssistantPage() {
             ))}
             {thinking && (
               <div className="flex items-center gap-3">
-                <span className="bg-brand-gradient flex size-7 items-center justify-center rounded-md text-primary-foreground">
+                <span className="bg-brand-gradient flex size-7 items-center justify-center rounded-md text-[#07182e]">
                   <Sparkles className="size-3.5" />
                 </span>
                 <span className="flex gap-1">

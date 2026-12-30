@@ -3,7 +3,7 @@ import { BRANDS } from "@/lib/bi/brands";
 import { SECTIONS } from "@/lib/bi/sections.meta";
 import { getSectionData } from "@/lib/bi/sections.data";
 import { PERIOD_OPTIONS } from "@/lib/bi/period";
-import { healthFromGoal } from "@/lib/bi/holding";
+import { getBrandSummary, healthFromGoal } from "@/lib/bi/holding";
 
 describe("Holding BI rules", () => {
   it("every brand has pages with media separated by platform", () => {
@@ -50,5 +50,16 @@ describe("Holding BI rules", () => {
     expect(healthFromGoal(100).tone).toBe("success");
     expect(healthFromGoal(85).tone).toBe("warning");
     expect(healthFromGoal(70).tone).toBe("danger");
+  });
+  it("variação da demonstração deriva das séries, sem razão com denominador inventado", () => {
+    for (const brand of BRANDS) {
+      const summary = getBrandSummary(brand, { key: "30d" });
+      expect(summary.cac).toBeCloseTo(summary.investment / summary.customers, 6);
+      expect(summary.roas).toBeCloseTo(summary.revenue / summary.investment, 6);
+      for (const value of Object.values(summary.change)) {
+        expect(Number.isFinite(value)).toBe(true);
+        expect(Math.abs(value)).toBeLessThan(100);
+      }
+    }
   });
 });

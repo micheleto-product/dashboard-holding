@@ -1,26 +1,57 @@
-# Dashboard Holding
+# Sinal · Micheleto Company
 
-Use cores verdes
+Produto da Micheleto Company em produção aberta, ainda sem lançamento comercial.
+Recebe dados dos canais de marketing e devolve leitura de Growth para decidir
+verba: onde manter, onde cortar e o que testar.
 
-This project was built with [Lovable](https://lovable.dev).
+- Produção: https://sinal-tawny.vercel.app
+- Reserva/apresentação: https://micheleto-product.github.io/dashboard-holding/
+- Plano e estado das frentes: `roadmap.md`
+- Identidade: paleta azul profundo `#07182E`, azul sinal `#1D6FE0` e verde
+  leve `#7FE3B1`; Sora em títulos e números de decisão, Inter em texto e
+  interface (Brand Guideline Sinal, 19/12/2026).
 
-**Live app**: https://dashboard-holding.lovable.app
+## Instalável (PWA)
 
-## Build with Lovable
+Manifest, ícone maskable e service worker em `public/` deixam o Sinal
+instalável no celular e pronto para empacotar (TWA/Capacitor) quando houver
+conta de desenvolvedor. O service worker é network-first e nunca cacheia
+dado, API ou sessão: sem rede, mostra página offline honesta.
 
-Continue developing this project in the [Lovable editor](https://lovable.dev/projects/5365554b-b241-452a-836d-7e2497c7a70c).
+## Regras do dado
 
-- **Ship faster**: describe what you want to build and Lovable handles the code.
-- **Stay in sync**: every change made in Lovable is committed straight to this repository.
-- **Full ownership**: this code is yours. Push to `main` on GitHub and your changes sync back into Lovable, ready for your next prompt.
+- Ausência de dado aparece como ausência de dado, nunca como zero fingido.
+- Demonstração é sempre identificada; dado real e demonstração não se misturam
+  no mesmo card sem separação clara.
+- Razão (CAC, CPL, ROAS) só com numerador e denominador no mesmo escopo.
+- Integração honesta: conectado, aguardando aprovação, sem conexão e leitura
+  manual são estados diferentes. Tempo real só com fonte oficial ligada e hora
+  da última sincronização visível.
+- Mobile sem rolagem horizontal: tabela vira card empilhado.
 
-## Development
+## Desenvolvimento
 
-Prefer working locally? You need Node.js and npm — [install with nvm](https://github.com/nvm-sh/nvm#installing-and-updating).
+Requer Node.js 20+ e npm.
 
 ```sh
-git clone <this-repository-url>
-cd <repository-name>
 npm i
-npm run dev
+npm run dev        # front
+npm test           # testes do front (vitest)
+npm run typecheck
+npm run lint
+npm run build
+npm run build:pages  # build de reserva do GitHub Pages em /dashboard-holding/
 ```
+
+Back-end (API mesma origem na Vercel, login, contas e LinkedIn) em `backend/`:
+
+```sh
+cd backend
+npm test
+```
+
+Variáveis do servidor estão documentadas em `backend/.env.example`, sem
+valores reais. Segredo nunca entra no repositório nem no chat.
+
+Este projeto nasceu no [Lovable](https://lovable.dev); pushes na `main`
+sincronizam com o editor. Não reescrever o histórico publicado.

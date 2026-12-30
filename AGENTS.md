@@ -33,5 +33,5 @@ use the editor.
 
 - Brands live in `src/lib/bi/brands.ts` and the 9 brand pages in `src/lib/bi/sections.meta.ts`; everything else (sidebar, summary, integrations, routes) derives from them, so adding a company is a config change only.
 - All brand pages render through one dynamic route `/marca/$brandId/$section` driven by `SectionData` specs (`src/lib/bi/types.ts`) — keeps the 4–5 KPI / 2 chart / 1 table layout consistent.
-- Dashboard numbers are deterministic sample data from `src/lib/bi/*.data.ts`/`holding.ts` (seeded RNG); RevOps revenue reuses the holding summary so totals agree across pages. Replace these builders when real integrations are connected.
+- Demo numbers are deterministic sample data from `src/lib/bi/*.data.ts`/`holding.ts` (seeded RNG) and must stay identified as demonstration; the Growth dataset (`src/lib/bi/growth-data.ts`) also accepts validated CSV import, and the Micheleto Growth LinkedIn page shows identified real readings. Absence of data is never a fake zero, and ratios (CAC/CPL/ROAS) need numerator and denominator in the same scope.
 - Global period, selected brand and theme live in `AppStateProvider` (React context in `__root`), not search params; theme defaults to dark via an inline head script.

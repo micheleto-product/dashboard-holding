@@ -185,19 +185,24 @@ function HoldingSummary() {
     },
   ];
 
+  // Ausência de dado vira lacuna no gráfico, nunca zero fingido; ROAS só
+  // existe com receita e investimento no mesmo recorte (sem denominador 1).
   const evolution = buckets.map((label, idx) => {
     const row: Record<string, string | number> = { label };
-    for (const it of data.items)
-      row[it.brand.id] = Math.round(
-        (metric === "revenue" ? it.revenueSeries : it.investmentSeries)[idx] ?? 0,
-      );
+    for (const it of data.items) {
+      const value = (metric === "revenue" ? it.revenueSeries : it.investmentSeries)[idx];
+      if (value !== undefined) row[it.brand.id] = Math.round(value);
+    }
     return row;
   });
   const roasTrend = buckets.map((label, idx) => {
     const row: Record<string, string | number> = { label };
-    for (const it of data.items)
-      row[it.brand.id] =
-        Math.round(((it.revenueSeries[idx] ?? 0) / (it.investmentSeries[idx] || 1)) * 100) / 100;
+    for (const it of data.items) {
+      const revenue = it.revenueSeries[idx];
+      const investment = it.investmentSeries[idx];
+      if (revenue !== undefined && investment !== undefined && investment > 0)
+        row[it.brand.id] = Math.round((revenue / investment) * 100) / 100;
+    }
     return row;
   });
 
