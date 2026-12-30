@@ -61,7 +61,10 @@ function MfaPanel() {
     <Panel title="Verificação em duas etapas (MFA)" subtitle="Aplicativo autenticador gratuito, sem custo. Protege sua conta mesmo se a senha vazar.">
       <div className="grid gap-3 text-sm">
         <p>{enabled ? "Ativa nesta conta. No login, além da senha, o Sinal pede o código do autenticador." : "Ainda não ativa nesta conta. Recomendado para Dono, CEO e Diretor de Marketing."}</p>
-        {!enabled && !secret && <Button type="button" className="w-fit" onClick={async () => { const r = await call("/auth/mfa/setup", {}); if (r.ok) { setSecret(r.data.secret); setMsg("Adicione esta chave no seu autenticador (Google Authenticator, Microsoft Authenticator ou similar) e confirme com o código de 6 dígitos."); } else setMsg("Não foi possível iniciar agora. Tente de novo."); }}>Ativar com autenticador</Button>}
+        {!enabled && !secret && (<div className="flex flex-wrap gap-2">
+          <Input aria-label="Sua senha para ativar o MFA" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Sua senha" className="max-w-52" />
+          <Button type="button" className="w-fit" onClick={async () => { const r = await call("/auth/mfa/setup", { password }); if (r.ok) { setSecret(r.data.secret); setPassword(""); setMsg("Adicione esta chave no seu autenticador (Google Authenticator, Microsoft Authenticator ou similar) e confirme com o código de 6 dígitos."); } else setMsg(r.data.error === "mfa_setup_password_required" ? "Confira sua senha para iniciar a ativação." : "Não foi possível iniciar agora. Tente de novo."); }}>Ativar com autenticador</Button>
+        </div>)}
         {!enabled && secret && (<>
           <p className="break-all rounded-lg border bg-card p-3 font-mono text-xs">{secret}</p>
           <div className="flex flex-wrap gap-2">

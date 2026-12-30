@@ -51,6 +51,19 @@ describe("Sinal exportable Growth report", () => {
     expect(report).not.toContain("Conteúdo orgânico");
   });
 
+  it("neutralizes spreadsheet formulas in imported campaign and source", () => {
+    const dataset = parseUniversalCsv(csv, CHANNELS, "test-report").dataset!;
+    const facts = dataset.facts.map((fact) => ({
+      ...fact,
+      campaign: "=HYPERLINK(\"https://evil.example\")",
+      source: "@SUM(1+1)",
+    }));
+    const report = buildReportCsv(facts, CHANNELS, dataset);
+    expect(report).toContain("\"'=HYPERLINK");
+    expect(report).toContain("'@SUM");
+    expect(report).not.toContain("\"=HYPERLINK");
+  });
+
   it("returns an empty slice instead of inventing rows when filters match nothing", () => {
     const dataset = parseUniversalCsv(csv, CHANNELS, "test-report").dataset!;
 

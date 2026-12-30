@@ -326,7 +326,14 @@ export function buildReportCsv(
       dataset.version,
     ];
   });
-  return Papa.unparse({ fields, data });
+  // Anti-fórmula: campanha/fonte importada começando com = + - @ não vira
+  // fórmula executável quando o relatório abre em planilha.
+  const safeData = data.map((row) =>
+    row.map((cell) =>
+      typeof cell === "string" && /^\s*[=+\-@\t\r]/.test(cell) ? `'${cell}` : cell,
+    ),
+  );
+  return Papa.unparse({ fields, data: safeData });
 }
 
 export function downloadText(content: string, filename: string, type = 'text/plain;charset=utf-8') {
