@@ -1,7 +1,10 @@
 # Sinal, produto da Micheleto Company em produção aberta.
-# A apresentação pública pode ser indexada; áreas atrás de login e a API, não.
+# A apresentação pública e os artigos podem ser indexados; áreas atrás de login e a API, não.
 User-agent: *
 Allow: /
+Allow: /artigos/
 Disallow: /api/
 Disallow: /contas
 Disallow: /assistente
+
+Sitemap: https://sinal-tawny.vercel.app/sitemap.xml
