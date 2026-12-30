@@ -1,0 +1,101 @@
+import assert from "node:assert/strict";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { randomBytes } from "node:crypto";
+import test from "node:test";
+import { createApp } from "../src/app.mjs";
+import { loadConfig } from "../src/config.mjs";
+import { KvStore, Store } from "../src/store.mjs";
+import { createBackup, parseBackup, restoreBackup } from "../src/backup.mjs";
+
+const key = randomBytes(32).toString("base64");
+const newStore = () => new Store(mkdtempSync(join(tmpdir(), "sinal-backup-")), key);
+
+async function seed(store) {
+  await store.saveAccounts([{ id: "u1", email: "dono@example.com", passwordHash: "hash-secreto" }]);
+  await store.saveProviderConnection("google", "sinal", { accessToken: "token-google-secreto", scope: "readonly" });
+  await store.appendSnapshot("sinal", { at: "2026-12-30T00:00:00Z", followers: 10 });
+}
+
+test("backup sai criptografado, sem segredo em texto puro, e restaura igual", async () => {
+  const origin = newStore();
+  await seed(origin);
+  const backup = await createBackup(origin, { now: new Date("2026-12-30T06:00:00Z") });
+  const text = JSON.stringify(backup);
+  assert.ok(!text.includes("token-google-secreto"));
+  assert.ok(!text.includes("hash-secreto"));
+  assert.ok(!text.includes("dono@example.com"));
+  assert.equal(backup.createdAt, "2026-12-30T06:00:00.000Z");
+
+  const target = newStore();
+  await assert.rejects(() => restoreBackup(target, backup, {}), /backup_confirm_required/);
+  const result = await restoreBackup(target, backup, { confirm: "RESTAURAR" });
+  assert.equal(result.ok, true);
+  assert.equal((await target.loadAccounts())[0].email, "dono@example.com");
+  assert.equal((await target.loadProviderConnection("google", "sinal")).accessToken, "token-google-secreto");
+  assert.equal((await target.latestSnapshot("sinal")).followers, 10);
+});
+
+test("backup adulterado, de outro app ou com chave errada não restaura", async () => {
+  const origin = newStore();
+  await seed(origin);
+  const backup = await createBackup(origin);
+
+  const tampered = { ...backup, checksum: "0".repeat(64) };
+  assert.throws(() => parseBackup(origin, tampered), /backup_checksum_mismatch/);
+  assert.throws(() => parseBackup(origin, { ...backup, app: "outro" }), /backup_invalid/);
+  assert.throws(() => parseBackup(origin, { ...backup, version: 99 }), /backup_version_unsupported/);
+
+  const wrongKey = new Store(mkdtempSync(join(tmpdir(), "sinal-backup-")), randomBytes(32).toString("base64"));
+  assert.throws(() => parseBackup(wrongKey, backup), /backup_undecryptable/);
+});
+
+test("backup funciona no KV e volta para arquivo", async () => {
+  const data = new Map();
+  const fetchImpl = async (url, opts) => {
+    const [cmd, k, v] = JSON.parse(opts.body);
+    let result = null;
+    if (cmd === "GET") result = data.get(k) ?? null;
+    if (cmd === "SET") { data.set(k, v); result = "OK"; }
+    return { ok: true, status: 200, text: async () => JSON.stringify({ result }) };
+  };
+  const kv = new KvStore({ url: "https://kv.example", token: "t", encryptionKeyB64: key, fetchImpl });
+  await seed(kv);
+  const backup = await createBackup(kv);
+  const target = newStore();
+  await restoreBackup(target, backup, { confirm: "RESTAURAR" });
+  assert.equal((await target.loadAccounts()).length, 1);
+});
+
+test("exportar backup pela API é só para admin", async () => {
+  const config = loadConfig({
+    ADMIN_API_KEY: "admin-key-com-mais-de-32-caracteres-ok",
+    VIEWER_API_KEYS: "viewer-key-com-mais-de-32-caracteres:sinal",
+    TOKEN_ENCRYPTION_KEY: key,
+    DATA_DIR: mkdtempSync(join(tmpdir(), "sinal-backup-")),
+  });
+  const store = new Store(config.dataDir, config.tokenEncryptionKey);
+  await seed(store);
+  const server = createApp({ config, store });
+  await new Promise((resolve) => server.listen(0, resolve));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  try {
+    const anon = await fetch(`${base}/api/backup/export`);
+    assert.equal(anon.status, 401);
+    const viewer = await fetch(`${base}/api/backup/export`, {
+      headers: { "x-api-key": "viewer-key-com-mais-de-32-caracteres" },
+    });
+    assert.equal(viewer.status, 403);
+    const admin = await fetch(`${base}/api/backup/export`, {
+      headers: { "x-api-key": "admin-key-com-mais-de-32-caracteres-ok" },
+    });
+    assert.equal(admin.status, 200);
+    assert.match(admin.headers.get("content-disposition") || "", /sinal-backup-\d{4}-\d{2}-\d{2}\.json/);
+    const body = await admin.json();
+    assert.equal(body.app, "sinal");
+    assert.ok(!JSON.stringify(body).includes("token-google-secreto"));
+  } finally {
+    server.close();
+  }
+});

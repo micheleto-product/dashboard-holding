@@ -37,9 +37,25 @@ inventado. Segurança desde a primeira linha, não remendo depois.
   Authorization antes de qualquer log; erros genéricos para o cliente.
 - **Sem automação de engajamento**: o back-end só lê métricas permitidas;
   nada de curtir, comentar, convidar ou mandar mensagem pelo LinkedIn.
+- **Backup criptografado e recuperação testada**: export só para admin
+  (`GET /api/backup/export`), envelope AES-256-GCM com checksum SHA-256,
+  restauração só por comando do dono com confirmação escrita
+  (`backend/src/backup-cli.mjs`), plano em `backend/INCIDENTE.md`.
+  Cópia automática para fora do servidor segue aberta.
 - **Testes de segurança básicos**: autenticação obrigatória, autorização
   por empresa, state inválido e replay recusados, token fora do arquivo
   em texto puro, redação de logs e rate limit (`npm test`).
+- **Teste de invasão no próprio Sinal (30/12/2026)**: suíte
+  `backend/test/pentest.test.mjs` com ataques concretos recusados: IP
+  forjado no `x-forwarded-for` (vale `x-real-ip`/último item da cadeia),
+  chaves especiais (`__proto__`/`constructor`) como cargo, nível ou evento
+  de CRM, hash de senha adulterado gigante, sessão forjada/com segmento
+  extra/do futuro, outra holding lendo/conectando/exportando backup da
+  Micheleto Company (403 até existir isolamento multi-tenant no servidor),
+  CSRF com cookie sem JSON ou com Origin estranha, corpo não-objeto,
+  sessão roubada sem a senha trocando o autenticador MFA, código MFA com
+  replay dentro da janela e state OAuth de um provedor concluindo em outro.
+  Relatório CSV também neutraliza fórmula de planilha importada.
 
 ## Checklist de produção (antes de expor na internet)
 
@@ -49,7 +65,15 @@ inventado. Segurança desde a primeira linha, não remendo depois.
 - [ ] `TOKEN_ENCRYPTION_KEY` guardada separada do disco de dados; backup
       dela em cofre, porque sem ela os tokens não abrem.
 - [ ] `TRUST_PROXY=true` somente atrás de proxy confiável.
-- [ ] Disco de dados privado, backup criptografado e acesso mínimo.
+- [x] Backup criptografado com restauração testada e plano de incidente (`backend/INCIDENTE.md`).
+- [ ] Cópia automática do backup para fora do servidor e disco privado com acesso mínimo.
+- [ ] Isolamento multi-tenant no servidor (conexões/snapshots por holding
+      com CAS no KV) antes de vender para outra holding: hoje outra holding
+      recebe 403 nas empresas/conexões da Micheleto Company, por segurança.
+- [ ] Concorrência entre instâncias serverless nas coleções do KV
+      (contas, conexões, snapshots, opt-ins): leitura-modificação-escrita
+      sem CAS pode perder atualização simultânea; bloqueio de login já é
+      atômico no KV.
 - [ ] Atualizações do Node e do sistema em dia; revisar dependências
       (hoje: nenhuma dependência externa no back-end).
 - [ ] Monitorar logs de `oauth linkedin callback inválido` e `rate_limited`.

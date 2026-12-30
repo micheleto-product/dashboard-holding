@@ -680,7 +680,7 @@ test("MFA TOTP: ativar, login exige código, recuperação vale uma vez", async 
     const first = await login({ email: "dono@empresa.com", password: "senha-forte-mfa-123" });
     assert.equal(first.status, 200);
     const cookie = first.headers.get("set-cookie").split(";")[0];
-    const setup = await fetch(`${base}/auth/mfa/setup`, { method: "POST", headers: { "content-type": "application/json", cookie }, body: "{}" });
+    const setup = await fetch(`${base}/auth/mfa/setup`, { method: "POST", headers: { "content-type": "application/json", cookie }, body: JSON.stringify({ password: "senha-forte-mfa-123" }) });
     assert.equal(setup.status, 200);
     const setupData = await setup.json();
     assert.ok(setupData.otpauthUrl.startsWith("otpauth://totp/"));
@@ -697,7 +697,9 @@ test("MFA TOTP: ativar, login exige código, recuperação vale uma vez", async 
     const noCode = await login({ email: "dono@empresa.com", password: "senha-forte-mfa-123" });
     assert.equal(noCode.status, 401);
     assert.equal((await noCode.json()).error, "mfa_required");
-    const withCode = await login({ email: "dono@empresa.com", password: "senha-forte-mfa-123", totp: totpCode(setupData.secret) });
+    // Código usado na ativação não replaya no login: próximo passo entra.
+    assert.equal((await login({ email: "dono@empresa.com", password: "senha-forte-mfa-123", totp: totpCode(setupData.secret) })).status, 401);
+    const withCode = await login({ email: "dono@empresa.com", password: "senha-forte-mfa-123", totp: totpCode(setupData.secret, Date.now() + 30_000) });
     assert.equal(withCode.status, 200);
     const recovery = enableData.recoveryCodes[0];
     assert.equal((await login({ email: "dono@empresa.com", password: "senha-forte-mfa-123", totp: recovery })).status, 200);
