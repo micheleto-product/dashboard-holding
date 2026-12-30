@@ -109,6 +109,8 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
           "Sinal, produto da Micheleto Company em produção aberta: leitura de Growth dos canais de marketing, com demonstração identificada e ausência de dado sem zero fingido.",
       },
       { property: "og:type", content: "website" },
+      { property: "og:site_name", content: "Sinal" },
+      { property: "og:locale", content: "pt_BR" },
       { property: "og:url", content: "https://sinal-tawny.vercel.app/" },
       { property: "og:image", content: "https://sinal-tawny.vercel.app/og-image.png" },
       { property: "og:image:width", content: "1200" },
@@ -128,6 +130,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { name: "msapplication-TileImage", content: "icon-192.png" },
     ],
     links: [
+      { rel: "canonical", href: "https://sinal-tawny.vercel.app/" },
       { rel: "preconnect", href: "https://fonts.googleapis.com" },
       { rel: "preconnect", href: "https://fonts.gstatic.com", crossOrigin: "anonymous" },
       {
@@ -196,6 +199,39 @@ function RootShell({ children }: { children: ReactNode }) {
     <html lang="pt-BR" className="dark" suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{
+            __html: JSON.stringify({
+              "@context": "https://schema.org",
+              "@graph": [
+                {
+                  "@type": "Organization",
+                  name: "Micheleto Company",
+                  url: "https://sinal-tawny.vercel.app/",
+                  logo: "https://sinal-tawny.vercel.app/icon-512.png",
+                },
+                {
+                  "@type": "WebSite",
+                  name: "Sinal",
+                  inLanguage: "pt-BR",
+                  url: "https://sinal-tawny.vercel.app/",
+                  publisher: { "@type": "Organization", name: "Micheleto Company" },
+                },
+                {
+                  "@type": "SoftwareApplication",
+                  name: "Sinal",
+                  applicationCategory: "BusinessApplication",
+                  operatingSystem: "Web",
+                  inLanguage: "pt-BR",
+                  url: "https://sinal-tawny.vercel.app/",
+                  description:
+                    "Leitura de Growth dos canais de marketing, em produção aberta, com demonstração identificada e ausência de dado sem zero fingido.",
+                },
+              ],
+            }),
+          }}
+        />
         <HeadContent />
       </head>
       <body>
