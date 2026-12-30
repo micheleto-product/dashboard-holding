@@ -1,0 +1,44 @@
+{
+  "background_color": "#07182E",
+  "categories": ["business", "productivity", "finance"],
+  "description": "Leitura de Growth dos canais de marketing para decidir verba: onde manter, onde cortar e o que testar. Produto da Micheleto Company em produ\u00e7\u00e3o aberta, ainda sem lan\u00e7amento comercial.",
+  "dir": "ltr",
+  "display": "standalone",
+  "icons": [
+    {
+      "purpose": "any",
+      "sizes": "any",
+      "src": "icon.svg",
+      "type": "image/svg+xml"
+    },
+    {
+      "purpose": "maskable",
+      "sizes": "any",
+      "src": "icon.svg",
+      "type": "image/svg+xml"
+    }
+  ],
+  "id": ".",
+  "lang": "pt-BR",
+  "name": "Sinal \u00b7 Micheleto Company",
+  "orientation": "any",
+  "scope": ".",
+  "short_name": "Sinal",
+  "shortcuts": [
+    {
+      "description": "Perguntar ao assistente sobre os dados do Sinal",
+      "icons": [
+        {
+          "sizes": "any",
+          "src": "icon.svg",
+          "type": "image/svg+xml"
+        }
+      ],
+      "name": "Assistente de Growth",
+      "short_name": "Assistente",
+      "url": "assistente"
+    }
+  ],
+  "start_url": ".",
+  "theme_color": "#07182E"
+}

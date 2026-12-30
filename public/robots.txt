@@ -1,14 +1,7 @@
-User-agent: Googlebot
-Allow: /
-
-User-agent: Bingbot
-Allow: /
-
-User-agent: Twitterbot
-Allow: /
-
-User-agent: facebookexternalhit
-Allow: /
-
+# Sinal, produto da Micheleto Company em produção aberta.
+# A apresentação pública pode ser indexada; áreas atrás de login e a API, não.
 User-agent: *
 Allow: /
+Disallow: /api/
+Disallow: /contas
+Disallow: /assistente
