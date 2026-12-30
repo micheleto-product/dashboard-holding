@@ -20,6 +20,7 @@ import { SECTIONS } from "@/lib/bi/sections.meta";
 import { BRANDS } from "@/lib/bi/brands";
 import { bestActions, datasetForecast } from "@/lib/bi/forecast";
 import { KpiGrid } from "@/components/bi/kpi-card";
+import { OnboardingGuide } from "@/components/bi/onboarding-guide";
 import { PageHeader, Panel } from "@/components/bi/panel";
 import { Delta } from "@/components/bi/delta";
 import { BrandMark } from "@/components/bi/app-sidebar";
@@ -213,6 +214,8 @@ function HoldingSummary() {
         title="Resumo Executivo"
         description="Saúde consolidada do grupo e desempenho comparativo de cada empresa."
       />
+      <OnboardingGuide />
+
       <p role="note" className="rounded-lg border border-warning/40 bg-warning-soft px-4 py-3 text-sm">
         Demonstração identificada: os KPIs e comparativos desta tela são dados de amostra, não
         números reais da holding. Não usar para decidir verba.
