@@ -480,6 +480,37 @@ export function createHandler({ config, store, fetchImpl = fetch }) {
         return send(req, res, 200, { ok: true, user: publicUser(next) }, { "set-cookie": sessionCookie(createSessionToken(next, config.sessionSecret)) });
       }
 
+      // Exportação dos próprios dados (LGPD, acesso e portabilidade):
+      // sessão + senha atual (+ código MFA quando ativo), tentativas
+      // erradas contam no bloqueio compartilhado. Só dados da própria
+      // conta; senha, hash, segredo MFA e tokens nunca saem.
+      if (req.method === "POST" && path === "/auth/export-data") {
+        const user = await sessionUser(req);
+        if (!user) return fail(req, res, 401, "unauthorized");
+        const body = await readBody(req).catch(() => null);
+        const guard = await sharedGuardCheck(user.email, ip);
+        if (!guard.ok) return send(req, res, 429, { ok: false, error: "login_locked", retryAfterSeconds: guard.retryAfterSeconds }, { "retry-after": String(guard.retryAfterSeconds) });
+        const passwordOk = authenticateCorporateUser(await allCorporateUsers(), user.email, body?.password || "")?.id === user.id;
+        let codeOk = true;
+        if (passwordOk && user.mfaEnabled === true) codeOk = (await verifyCurrentMfa(user, body?.code)).ok;
+        if (!passwordOk || !codeOk) {
+          const after = await sharedGuardFailure(user.email, ip);
+          if (!after.ok) return send(req, res, 429, { ok: false, error: "login_locked", retryAfterSeconds: after.retryAfterSeconds }, { "retry-after": String(after.retryAfterSeconds) });
+          return fail(req, res, 401, "export_invalid");
+        }
+        await sharedGuardSuccess(user.email, ip);
+        log("info", "exportacao dos proprios dados", { user: user.id });
+        return send(req, res, 200, {
+          ok: true,
+          export: {
+            produto: "Sinal",
+            exportadoEm: new Date().toISOString(),
+            conta: { ...publicUser(user), criadaEm: user.createdAt || null, senhaTrocadaEm: user.passwordChangedAt || null },
+            observacao: "Este arquivo traz os dados pessoais da sua conta no Sinal. Senha, hash de senha, segredo do autenticador e tokens de plataformas conectadas nunca são exportados. Dados de marketing das empresas aparecem no Relatório de Growth, com o recorte do seu acesso.",
+          },
+        });
+      }
+
       // MFA por autenticador (grátis): iniciar/trocar exige sessão + senha
       // atual (e código atual quando já ativo), para sessão roubada não
       // trocar o autenticador e trancar o dono fora. Segredo criptografado

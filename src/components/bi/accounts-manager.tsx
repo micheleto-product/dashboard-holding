@@ -134,6 +134,41 @@ function PasswordPanel() {
   );
 }
 
+function ExportDataPanel() {
+  const { user } = useAuth();
+  const [password, setPassword] = useState("");
+  const [code, setCode] = useState("");
+  const [msg, setMsg] = useState("");
+  if (!user || user.mode !== "api" || !SINAL_API_URL) return null;
+  const mfa = Boolean(user.mfaEnabled);
+  async function submit() {
+    const r = await fetch(`${SINAL_API_URL}/auth/export-data`, { method: "POST", credentials: "include", headers: { "content-type": "application/json" }, body: JSON.stringify({ password, code }) }).catch(() => null);
+    const data = r ? await r.json().catch(() => ({})) : {};
+    if (!r?.ok || !data.export) { setMsg(data.error === "login_locked" ? "Muitas tentativas. Aguarde alguns minutos e tente de novo." : mfa ? "Confira sua senha e o código do autenticador." : "Confira sua senha."); return; }
+    const blob = new Blob([JSON.stringify(data.export, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "meus-dados-sinal.json";
+    a.click();
+    URL.revokeObjectURL(url);
+    setPassword(""); setCode("");
+    setMsg("Arquivo baixado: meus-dados-sinal.json, só com os dados da sua conta.");
+  }
+  return (
+    <Panel title="Baixar meus dados" subtitle="Arquivo com os dados pessoais da sua conta no Sinal (LGPD). Senha e tokens nunca entram no arquivo.">
+      <div className="grid gap-3 text-sm">
+        <div className="flex flex-wrap gap-2">
+          <Input aria-label="Sua senha para baixar seus dados" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Sua senha" className="max-w-52" />
+          {mfa && <Input aria-label="Código do autenticador para baixar seus dados" inputMode="numeric" autoComplete="one-time-code" value={code} onChange={(e) => setCode(e.target.value)} placeholder="Código de 6 dígitos" className="max-w-52" />}
+          <Button type="button" className="w-fit" onClick={() => void submit()}>Baixar meus dados</Button>
+        </div>
+        {msg && <p role="status" className="rounded-lg bg-primary/10 p-3">{msg}</p>}
+      </div>
+    </Panel>
+  );
+}
+
 export function AccountsManager() {
   const { user } = useAuth();
   const [localAccounts, setLocalAccounts] = useState<CorporateUser[]>([]);
@@ -202,6 +237,7 @@ export function AccountsManager() {
           description={`Só administrador ou coadministrador cria contas da holding. Seu acesso: ${permissionLabel(user)}. Aqui você cuida da sua senha e da verificação em duas etapas.`}
         />
         <PasswordPanel />
+        <ExportDataPanel />
         <MfaPanel />
       </div>
     );
@@ -336,6 +372,7 @@ export function AccountsManager() {
       />
 
       <PasswordPanel />
+      <ExportDataPanel />
       <MfaPanel />
       {user.mode === "api" && !apiAccounts && (
         <p role="status" className="rounded-lg border bg-card p-4 text-sm">
