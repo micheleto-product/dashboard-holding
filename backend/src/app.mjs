@@ -511,6 +511,36 @@ export function createHandler({ config, store, fetchImpl = fetch }) {
         });
       }
 
+      // Encerrar sessões em outros aparelhos: sessão + senha atual
+      // (+ código MFA quando ativo), tentativas erradas contam no
+      // bloqueio compartilhado. A sessão atual continua com cookie novo;
+      // todas as outras morrem (sessionVersion sobe).
+      if (req.method === "POST" && path === "/auth/revoke-sessions") {
+        const user = await sessionUser(req);
+        if (!user) return fail(req, res, 401, "unauthorized");
+        const body = await readBody(req).catch(() => null);
+        const guard = await sharedGuardCheck(user.email, ip);
+        if (!guard.ok) return send(req, res, 429, { ok: false, error: "login_locked", retryAfterSeconds: guard.retryAfterSeconds }, { "retry-after": String(guard.retryAfterSeconds) });
+        const passwordOk = authenticateCorporateUser(await allCorporateUsers(), user.email, body?.password || "")?.id === user.id;
+        let consumed = {};
+        let codeOk = true;
+        if (passwordOk && user.mfaEnabled === true) {
+          const mfa = await verifyCurrentMfa(user, body?.code);
+          codeOk = mfa.ok;
+          if (mfa.ok) { const { ok: _ok, recovery: _recovery, ...rest } = mfa; consumed = rest; }
+        }
+        if (!passwordOk || !codeOk) {
+          const after = await sharedGuardFailure(user.email, ip);
+          if (!after.ok) return send(req, res, 429, { ok: false, error: "login_locked", retryAfterSeconds: after.retryAfterSeconds }, { "retry-after": String(after.retryAfterSeconds) });
+          return fail(req, res, 401, "revoke_sessions_invalid");
+        }
+        const next = { ...user, ...consumed, sessionVersion: (user.sessionVersion || 1) + 1, sessionsRevokedAt: new Date().toISOString() };
+        await saveStoredAccount(next);
+        await sharedGuardSuccess(user.email, ip);
+        log("info", "sessoes encerradas nos outros aparelhos", { user: user.id });
+        return send(req, res, 200, { ok: true, user: publicUser(next) }, { "set-cookie": sessionCookie(createSessionToken(next, config.sessionSecret)) });
+      }
+
       // MFA por autenticador (grátis): iniciar/trocar exige sessão + senha
       // atual (e código atual quando já ativo), para sessão roubada não
       // trocar o autenticador e trancar o dono fora. Segredo criptografado

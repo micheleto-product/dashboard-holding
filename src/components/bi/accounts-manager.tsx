@@ -169,6 +169,33 @@ function ExportDataPanel() {
   );
 }
 
+function SessionsPanel() {
+  const { user } = useAuth();
+  const [password, setPassword] = useState("");
+  const [code, setCode] = useState("");
+  const [msg, setMsg] = useState("");
+  if (!user || user.mode !== "api" || !SINAL_API_URL) return null;
+  const mfa = Boolean(user.mfaEnabled);
+  async function submit() {
+    const r = await fetch(`${SINAL_API_URL}/auth/revoke-sessions`, { method: "POST", credentials: "include", headers: { "content-type": "application/json" }, body: JSON.stringify({ password, code }) }).catch(() => null);
+    const data = r ? await r.json().catch(() => ({})) : {};
+    if (r?.ok) { setPassword(""); setCode(""); setMsg("Pronto: as sessões em outros aparelhos foram encerradas. Esta continua aberta."); return; }
+    setMsg(data.error === "login_locked" ? "Muitas tentativas. Aguarde alguns minutos e tente de novo." : mfa ? "Confira sua senha e o código do autenticador." : "Confira sua senha.");
+  }
+  return (
+    <Panel title="Encerrar sessões em outros aparelhos" subtitle="Útil se você entrou em um computador ou celular que não é seu. Esta sessão continua aberta.">
+      <div className="grid gap-3 text-sm">
+        <div className="flex flex-wrap gap-2">
+          <Input aria-label="Sua senha para encerrar outras sessões" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Sua senha" className="max-w-52" />
+          {mfa && <Input aria-label="Código do autenticador para encerrar outras sessões" inputMode="numeric" autoComplete="one-time-code" value={code} onChange={(e) => setCode(e.target.value)} placeholder="Código de 6 dígitos" className="max-w-52" />}
+          <Button type="button" variant="outline" className="w-fit" onClick={() => void submit()}>Encerrar outras sessões</Button>
+        </div>
+        {msg && <p role="status" className="rounded-lg bg-primary/10 p-3">{msg}</p>}
+      </div>
+    </Panel>
+  );
+}
+
 export function AccountsManager() {
   const { user } = useAuth();
   const [localAccounts, setLocalAccounts] = useState<CorporateUser[]>([]);
@@ -238,6 +265,7 @@ export function AccountsManager() {
         />
         <PasswordPanel />
         <ExportDataPanel />
+        <SessionsPanel />
         <MfaPanel />
       </div>
     );
@@ -373,6 +401,7 @@ export function AccountsManager() {
 
       <PasswordPanel />
       <ExportDataPanel />
+      <SessionsPanel />
       <MfaPanel />
       {user.mode === "api" && !apiAccounts && (
         <p role="status" className="rounded-lg border bg-card p-4 text-sm">
