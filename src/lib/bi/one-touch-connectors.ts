@@ -21,15 +21,15 @@ export const ONE_TOUCH_CONNECTORS: OneTouchConnector[] = [
   { id: "instagram", name: "Instagram", info: "Alcance e engajamento", state: "prepared" },
   { id: "facebook", name: "Facebook", info: "Página e engajamento", state: "prepared" },
   { id: "meta-ads", name: "Meta Ads", info: "Campanhas e investimento", state: "prepared" },
-  { id: "ga4", name: "Google Analytics 4", info: "Sessões e conversões", state: "prepared" },
+  { id: "ga4", name: "Google Analytics 4", info: "Sessões e conversões", state: "live" },
   {
     id: "search-console",
     name: "Google Search Console",
     info: "Buscas e cliques",
-    state: "prepared",
+    state: "live",
   },
-  { id: "google-ads", name: "Google Ads", info: "Campanhas de busca", state: "prepared" },
-  { id: "youtube", name: "YouTube", info: "Vídeos e audiência", state: "prepared" },
+  { id: "google-ads", name: "Google Ads", info: "Campanhas de busca", state: "live" },
+  { id: "youtube", name: "YouTube", info: "Vídeos e audiência", state: "live" },
   { id: "tiktok", name: "TikTok", info: "Vídeos e engajamento", state: "prepared" },
   { id: "whatsapp", name: "WhatsApp Business", info: "Resumo e atendimento", state: "prepared" },
   { id: "crm", name: "CRM", info: "Funil e receita", state: "prepared" },
@@ -144,4 +144,158 @@ export function linkedInStatusLabel(status: LinkedInConnectionStatus | null): {
   if (status.unknown) return { label: "Não consegui conferir", tone: "warning" };
   if (!status.configured) return { label: "Ativação pendente", tone: "warning" };
   return { label: "Não conectado", tone: "neutral" };
+}
+
+/**
+ * Google gratuito em um toque: Analytics 4, Search Console e YouTube no
+ * mesmo OAuth oficial, por empresa. Google Ads usa o mesmo login e ainda
+ * pede o token de desenvolvedor aprovado no servidor. Leitura frequente
+ * com fonte e hora, nunca "tempo real" fingido.
+ */
+export const GOOGLE_SERVICE_IDS = ["ga4", "search-console", "google-ads", "youtube"] as const;
+export type GoogleServiceId = (typeof GOOGLE_SERVICE_IDS)[number];
+
+export const GOOGLE_API_PATHS = {
+  status: "/google/status",
+  start: "/auth/google/start",
+  options: "/google/options",
+  select: "/google/select",
+  sync: "/sync/google",
+  disconnect: "/disconnect/google",
+  metrics: "/metrics/google",
+} as const;
+
+/** Só aceita mandar a pessoa para a tela oficial do Google. */
+export function isGoogleAuthorizeUrl(value: unknown): value is string {
+  if (typeof value !== "string") return false;
+  try {
+    const url = new URL(value);
+    return (
+      url.protocol === "https:" &&
+      url.hostname === "accounts.google.com" &&
+      url.pathname === "/o/oauth2/v2/auth" &&
+      url.searchParams.get("response_type") === "code" &&
+      Boolean(url.searchParams.get("state"))
+    );
+  } catch {
+    return false;
+  }
+}
+
+export type GoogleSelection = {
+  ga4PropertyId?: string | null;
+  ga4PropertyName?: string | null;
+  searchConsoleSite?: string | null;
+  youtubeChannelId?: string | null;
+  youtubeChannelName?: string | null;
+  googleAdsCustomerId?: string | null;
+};
+
+export type GoogleConnectionStatus = {
+  configured: boolean;
+  connected: boolean;
+  accountEmail: string | null;
+  accountName: string | null;
+  selection: GoogleSelection;
+  /** Token de desenvolvedor do Google Ads aprovado e no servidor. */
+  adsReady: boolean;
+  unknown?: boolean;
+};
+
+export type GoogleSnapshot = {
+  fetchedAt: string;
+  period: string;
+  metrics: Record<string, Record<string, number | null> | null>;
+};
+
+export function parseGoogleSnapshot(value: unknown): GoogleSnapshot | null {
+  if (!value || typeof value !== "object") return null;
+  const snap = value as Record<string, unknown>;
+  if (typeof snap["fetchedAt"] !== "string" || Number.isNaN(Date.parse(snap["fetchedAt"])))
+    return null;
+  const raw = (snap["metrics"] || {}) as Record<string, unknown>;
+  const metrics: GoogleSnapshot["metrics"] = {};
+  for (const service of ["ga4", "searchConsole", "youtube", "googleAds"]) {
+    const entry = raw[service] as Record<string, unknown> | null;
+    metrics[service] = entry
+      ? Object.fromEntries(
+          Object.entries(entry).map(([k, v]) => [
+            k,
+            typeof v === "number" && Number.isFinite(v) ? v : null,
+          ]),
+        )
+      : null;
+  }
+  return {
+    fetchedAt: snap["fetchedAt"],
+    period: typeof snap["period"] === "string" ? snap["period"] : "Últimos 28 dias",
+    metrics,
+  };
+}
+
+const GOOGLE_METRIC_LABELS: Record<GoogleServiceId, [string, string, string][]> = {
+  ga4: [
+    ["sessions", "Sessões", "ga4"],
+    ["users", "Usuários", "ga4"],
+    ["pageViews", "Páginas vistas", "ga4"],
+    ["conversions", "Conversões", "ga4"],
+  ],
+  "search-console": [
+    ["clicks", "Cliques no Google", "searchConsole"],
+    ["impressions", "Vezes que apareceu", "searchConsole"],
+    ["position", "Posição média", "searchConsole"],
+  ],
+  "google-ads": [
+    ["spend", "Investimento (R$)", "googleAds"],
+    ["clicks", "Cliques", "googleAds"],
+    ["impressions", "Impressões", "googleAds"],
+    ["conversions", "Conversões", "googleAds"],
+  ],
+  youtube: [
+    ["subscribers", "Inscritos", "youtube"],
+    ["views28d", "Visualizações (28 dias)", "youtube"],
+    ["minutesWatched28d", "Minutos assistidos", "youtube"],
+    ["subscribersGained28d", "Inscritos novos", "youtube"],
+    ["videos", "Vídeos", "youtube"],
+  ],
+};
+
+/** Só número real presente; ausência fica de fora, nunca zero. */
+export function googleMetricRows(
+  service: GoogleServiceId,
+  snapshot: GoogleSnapshot | null,
+): { label: string; value: number }[] {
+  if (!snapshot) return [];
+  return GOOGLE_METRIC_LABELS[service].flatMap(([key, label, group]) => {
+    const value = snapshot.metrics[group]?.[key];
+    return typeof value === "number" ? [{ label, value }] : [];
+  });
+}
+
+/** Nome escolhido da conta/propriedade/canal, para a linha da lista. */
+export function googleSelectionLabel(
+  service: GoogleServiceId,
+  selection: GoogleSelection | undefined,
+): string | null {
+  if (!selection) return null;
+  if (service === "ga4") return selection.ga4PropertyName || null;
+  if (service === "search-console")
+    return selection.searchConsoleSite?.replace(/^sc-domain:/, "") || null;
+  if (service === "youtube") return selection.youtubeChannelName || null;
+  return selection.googleAdsCustomerId ? `Conta ${selection.googleAdsCustomerId}` : null;
+}
+
+export function googleStatusLabel(
+  service: GoogleServiceId,
+  status: GoogleConnectionStatus | null,
+): { label: string; tone: "success" | "warning" | "neutral" } {
+  if (!status) return { label: "Verificando", tone: "neutral" };
+  if (status.unknown) return { label: "Não consegui conferir", tone: "warning" };
+  if (!status.configured) return { label: "Ativação pendente", tone: "warning" };
+  if (!status.connected) return { label: "Não conectado", tone: "neutral" };
+  if (service === "google-ads" && !status.adsReady)
+    return { label: "Aguardando token do Ads", tone: "warning" };
+  if (!googleSelectionLabel(service, status.selection))
+    return { label: "Escolher conta", tone: "warning" };
+  return { label: "Conectado", tone: "success" };
 }

@@ -6,6 +6,11 @@ import {
   linkedInMetricRows,
   linkedInStatusLabel,
   parseLinkedInSnapshot,
+  GOOGLE_API_PATHS,
+  googleMetricRows,
+  googleStatusLabel,
+  isGoogleAuthorizeUrl,
+  parseGoogleSnapshot,
 } from "@/lib/bi/one-touch-connectors";
 
 describe("lista de integrações sucinta", () => {
@@ -30,9 +35,10 @@ describe("lista de integrações sucinta", () => {
     }
   });
 
-  it("LinkedIn é o canal ao vivo e os demais ficam em preparação, sem fingir conexão", () => {
-    expect(ONE_TOUCH_CONNECTORS.find((c) => c.id === "linkedin")?.state).toBe("live");
-    for (const c of ONE_TOUCH_CONNECTORS.filter((c) => c.id !== "linkedin")) {
+  it("LinkedIn e Google gratuito ao vivo; demais em preparação, sem fingir conexão", () => {
+    const live = ONE_TOUCH_CONNECTORS.filter((c) => c.state === "live").map((c) => c.id);
+    expect(live).toEqual(["linkedin", "ga4", "search-console", "google-ads", "youtube"]);
+    for (const c of ONE_TOUCH_CONNECTORS.filter((c) => !live.includes(c.id))) {
       expect(c.state).toBe("prepared");
     }
   });
@@ -123,5 +129,37 @@ describe("lista de integrações sucinta", () => {
     expect(parseLinkedInSnapshot({ fetchedAt: "não é data" })).toBeNull();
     expect(parseLinkedInSnapshot(null)).toBeNull();
     expect(linkedInMetricRows(null)).toEqual([]);
+  });
+
+  it("Google: caminhos sem /api duplicado e só tela oficial do Google", () => {
+    for (const path of Object.values(GOOGLE_API_PATHS)) {
+      expect(`/api${path}`).not.toContain("/api/api");
+    }
+    expect(
+      isGoogleAuthorizeUrl("https://accounts.google.com/o/oauth2/v2/auth?response_type=code&state=abc"),
+    ).toBe(true);
+    expect(
+      isGoogleAuthorizeUrl("https://accounts.google.com.evil.example/o/oauth2/v2/auth?response_type=code&state=abc"),
+    ).toBe(false);
+    expect(isGoogleAuthorizeUrl(null)).toBe(false);
+  });
+
+  it("Google: estado honesto e métrica ausente fora, nunca zero", () => {
+    const base = { configured: true, connected: true, accountEmail: "a@b.com", accountName: null, selection: {}, adsReady: false };
+    expect(googleStatusLabel("ga4", { ...base, configured: false }).label).toBe("Ativação pendente");
+    expect(googleStatusLabel("ga4", { ...base, connected: false }).label).toBe("Não conectado");
+    expect(googleStatusLabel("ga4", base).label).toBe("Escolher conta");
+    expect(googleStatusLabel("google-ads", base).label).toBe("Aguardando token do Ads");
+    expect(
+      googleStatusLabel("ga4", { ...base, selection: { ga4PropertyName: "Sinal site" } }),
+    ).toEqual({ label: "Conectado", tone: "success" });
+    const snap = parseGoogleSnapshot({
+      fetchedAt: "2026-12-30T04:00:00.000Z",
+      period: "Últimos 28 dias",
+      metrics: { ga4: { sessions: 42, users: null }, youtube: null },
+    });
+    expect(googleMetricRows("ga4", snap)).toEqual([{ label: "Sessões", value: 42 }]);
+    expect(googleMetricRows("youtube", snap)).toEqual([]);
+    expect(parseGoogleSnapshot(null)).toBeNull();
   });
 });

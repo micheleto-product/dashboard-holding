@@ -23,8 +23,11 @@ import {
   SheetTrigger,
 } from "@/components/ui/sheet";
 import { Button } from "@/components/ui/button";
-import { ONE_TOUCH_CONNECTORS } from "@/lib/bi/one-touch-connectors";
+import { GOOGLE_SERVICE_IDS, ONE_TOUCH_CONNECTORS, type GoogleServiceId } from "@/lib/bi/one-touch-connectors";
 import { LinkedInConnect } from "./linkedin-connect";
+import { GoogleConnect } from "./google-connect";
+import { useAppState } from "./app-state";
+import { BRANDS } from "@/lib/bi/brands";
 
 const ICONS: Record<string, LucideIcon> = {
   linkedin: Linkedin,
@@ -49,6 +52,8 @@ const ICONS: Record<string, LucideIcon> = {
  */
 export function IntegrationsSheet({ trigger }: { trigger: ReactNode }) {
   const [expandedId, setExpandedId] = useState<string | null>(null);
+  const { brandId } = useAppState();
+  const brandName = BRANDS.find((b) => b.id === brandId)?.name || brandId;
 
   return (
     <Sheet>
@@ -56,8 +61,8 @@ export function IntegrationsSheet({ trigger }: { trigger: ReactNode }) {
       <SheetContent className="w-full overflow-y-auto p-4 sm:max-w-xl sm:p-6">
         <SheetHeader>
           <SheetTitle>Conectar contas</SheetTitle>
-          <SheetDescription className="sr-only">
-            Expanda uma plataforma e toque em Conectar para autorizar nela.
+          <SheetDescription>
+            Contas da {brandName}. Expanda e toque em Conectar para autorizar na plataforma.
           </SheetDescription>
         </SheetHeader>
         <ul className="mt-6 space-y-2">
@@ -65,6 +70,20 @@ export function IntegrationsSheet({ trigger }: { trigger: ReactNode }) {
             const Icon = ICONS[connector.id] ?? BarChart3;
             const expanded = expandedId === connector.id;
             const toggle = () => setExpandedId(expanded ? null : connector.id);
+            if ((GOOGLE_SERVICE_IDS as readonly string[]).includes(connector.id)) {
+              return (
+                <li key={connector.id}>
+                  <GoogleConnect
+                    service={connector.id as GoogleServiceId}
+                    name={connector.name}
+                    info={connector.info}
+                    icon={Icon}
+                    expanded={expanded}
+                    onToggle={toggle}
+                  />
+                </li>
+              );
+            }
             if (connector.id === "linkedin") {
               return (
                 <li key={connector.id}>
