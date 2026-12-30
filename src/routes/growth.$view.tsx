@@ -1,5 +1,5 @@
 import { createFileRoute, Link, notFound } from "@tanstack/react-router";
-import { Download } from "lucide-react";
+import { Download, FileImage, FileText, MessageCircle } from "lucide-react";
 import { useMemo, useState } from "react";
 import { GrowthCatalog } from "@/components/bi/growth-catalog";
 import { GrowthSelect } from "@/components/bi/growth-controls";
@@ -23,6 +23,15 @@ import {
 } from "@/lib/bi/growth-data";
 import { METRICS, PILLARS, VIEWS } from "@/lib/bi/growth-taxonomy";
 import { formatValue } from "@/lib/bi/format";
+import {
+  buildWhatsAppText,
+  downloadBlob,
+  renderReportImage,
+  renderReportPdf,
+  reportFileName,
+  shareReportFile,
+  summarizeReport,
+} from "@/lib/bi/report-export";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/components/bi/auth-state";
 import {
@@ -411,6 +420,37 @@ function ReportsView({
       "text/csv;charset=utf-8",
     );
   };
+  const [exportStatus, setExportStatus] = useState("");
+  const [exporting, setExporting] = useState(false);
+  const runExport = async (kind: "png" | "pdf" | "whatsapp") => {
+    setExporting(true);
+    setExportStatus("");
+    try {
+      const summary = summarizeReport(filtered, channels, dataset);
+      if (kind === "png") {
+        downloadBlob(await renderReportImage(summary, "image/png"), reportFileName(summary, "png"));
+        setExportStatus("PNG executivo baixado, pronto para enviar no WhatsApp.");
+      } else if (kind === "pdf") {
+        downloadBlob(await renderReportPdf(summary), reportFileName(summary, "pdf"));
+        setExportStatus("PDF de uma página baixado, pronto para enviar no WhatsApp.");
+      } else {
+        const blob = await renderReportImage(summary, "image/png");
+        const file = new File([blob], reportFileName(summary, "png"), { type: "image/png" });
+        const outcome = await shareReportFile(file, buildWhatsAppText(summary));
+        setExportStatus(
+          outcome === "shared"
+            ? "Relatório compartilhado com a imagem anexada."
+            : outcome === "cancelled"
+              ? "Compartilhamento cancelado. Nada foi enviado."
+              : "Baixei a imagem e abri o WhatsApp com o texto pronto: anexe a imagem baixada na conversa.",
+        );
+      }
+    } catch {
+      setExportStatus("Não consegui gerar o arquivo agora. Tente de novo ou exporte o CSV.");
+    } finally {
+      setExporting(false);
+    }
+  };
 
   return (
     <Panel
@@ -421,8 +461,9 @@ function ReportsView({
     >
       <div className="space-y-5">
         <p className="max-w-2xl text-sm text-muted-foreground">
-          Filtre, confira a prévia e exporte exatamente o recorte mostrado. O CSV mantém empresa,
-          canal, subcanal, plataforma, campanha, pilar, métrica, valor, fonte e origem dos dados.
+          Filtre, confira a prévia e exporte exatamente o recorte mostrado: CSV completo, PNG ou PDF
+          executivo legível no celular e compartilhamento para o WhatsApp com o resumo do recorte.
+          Sem dado aparece como sem dado, nunca como zero.
         </p>
 
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
@@ -594,9 +635,31 @@ function ReportsView({
 
         <div className="flex flex-wrap gap-2">
           {canExport(user) ? (
-            <Button onClick={exportCsv} disabled={!filtered.length}>
-              <Download /> Exportar CSV filtrado
-            </Button>
+            <>
+              <Button
+                onClick={() => void runExport("whatsapp")}
+                disabled={!filtered.length || exporting}
+              >
+                <MessageCircle /> Enviar para o WhatsApp
+              </Button>
+              <Button
+                variant="outline"
+                onClick={() => void runExport("png")}
+                disabled={!filtered.length || exporting}
+              >
+                <FileImage /> Baixar PNG
+              </Button>
+              <Button
+                variant="outline"
+                onClick={() => void runExport("pdf")}
+                disabled={!filtered.length || exporting}
+              >
+                <FileText /> Baixar PDF
+              </Button>
+              <Button variant="outline" onClick={exportCsv} disabled={!filtered.length}>
+                <Download /> Exportar CSV filtrado
+              </Button>
+            </>
           ) : (
             <p className="rounded-lg bg-muted px-3 py-2 text-sm text-muted-foreground">
               Visualizador vê o relatório, mas não exporta.
@@ -606,6 +669,11 @@ function ReportsView({
             Limpar filtros
           </Button>
         </div>
+        {exportStatus && (
+          <p role="status" className="text-sm text-muted-foreground">
+            {exportStatus}
+          </p>
+        )}
       </div>
     </Panel>
   );
