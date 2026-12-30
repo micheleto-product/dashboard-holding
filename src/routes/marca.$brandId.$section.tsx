@@ -10,12 +10,7 @@ import { getBrand } from "@/lib/bi/brands";
 import { getSection } from "@/lib/bi/sections.meta";
 import { getSectionData } from "@/lib/bi/sections.data";
 import { periodLabel } from "@/lib/bi/period";
-import {
-  isDemoSectionPage,
-  isMediaSection,
-  LINKEDIN_CONNECTOR,
-} from "@/lib/bi/media-connectors";
-import { Badge } from "@/components/ui/badge";
+import { isDemoSectionPage, isMediaSection, LINKEDIN_CONNECTOR } from "@/lib/bi/media-connectors";
 import { useAuth } from "@/components/bi/auth-state";
 import { LinkedInConnect } from "@/components/bi/linkedin-connect";
 import { canViewBrand, canViewSection, permissionLabel } from "@/lib/bi/auth";
@@ -94,9 +89,12 @@ function BrandSectionPage() {
         }
       />
       {!isMediaSection(sectionId) && isDemoSectionPage(brandId, sectionId) ? (
-        <p role="note" className="rounded-lg border border-warning/40 bg-warning-soft px-4 py-3 text-sm">
-          Demonstração identificada: KPIs, gráficos e tabela desta página são dados de amostra,
-          não números reais de {brand.name}. Não usar para decidir verba.
+        <p
+          role="note"
+          className="rounded-lg border border-warning/40 bg-warning-soft px-4 py-3 text-sm"
+        >
+          Demonstração identificada: KPIs, gráficos e tabela desta página são dados de amostra, não
+          números reais de {brand.name}. Não usar para decidir verba.
         </p>
       ) : null}
       {isMediaSection(sectionId) ? (
@@ -107,17 +105,11 @@ function BrandSectionPage() {
           <strong className="text-foreground">{section.title} separado em Mídias.</strong>{" "}
           {sectionId === "linkedin" ? (
             brandId === LINKEDIN_CONNECTOR.brandId ? (
-              <>
-                {LINKEDIN_CONNECTOR.statusLabel} na {LINKEDIN_CONNECTOR.brandName}.{" "}
-                {LINKEDIN_CONNECTOR.demoNotice} Fonte atual: {LINKEDIN_CONNECTOR.currentSource}.{" "}
-                {LINKEDIN_CONNECTOR.nextStep} {LINKEDIN_CONNECTOR.safeguards.join(". ")}.
-              </>
+              <>Estado e dados reais logo abaixo, direto da API oficial.</>
             ) : (
               <>
-                O LinkedIn pessoal de Guilherme conecta na {LINKEDIN_CONNECTOR.brandName}, não em{" "}
-                {brand.name}. Dados reais do perfil pessoal ficam na {LINKEDIN_CONNECTOR.brandName}.
-                Aqui, os números são demonstração identificada até uma fonte própria desta empresa
-                ser conectada ou importada por CSV.
+                O LinkedIn pessoal conecta na {LINKEDIN_CONNECTOR.brandName}. Aqui, demonstração
+                identificada até conectar a fonte desta empresa.
               </>
             )
           ) : (
@@ -129,10 +121,7 @@ function BrandSectionPage() {
         </div>
       ) : null}
       {sectionId === "linkedin" && brandId === LINKEDIN_CONNECTOR.brandId ? (
-        <>
-          <LinkedInConnect />
-          <LinkedInEmptyState />
-        </>
+        <LinkedInConnect />
       ) : (
         <>
           <KpiGrid kpis={data.kpis} />
@@ -149,20 +138,5 @@ function BrandSectionPage() {
         </>
       )}
     </div>
-  );
-}
-
-function LinkedInEmptyState() {
-  return (
-    <Panel
-      title="LinkedIn · sem dado"
-      subtitle="Zerado para você conectar do zero. Sem conexão, sem número."
-      actions={<Badge variant="outline">Sem dado</Badge>}
-    >
-      <p className="text-sm text-muted-foreground">
-        Toque em Conectar acima, entre na tela oficial do LinkedIn e autorize. Ao voltar, os
-        números reais permitidos pela API oficial aparecem aqui, com a fonte e a hora da leitura.
-      </p>
-    </Panel>
   );
 }

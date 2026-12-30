@@ -3,7 +3,9 @@ import {
   LINKEDIN_API_PATHS,
   ONE_TOUCH_CONNECTORS,
   isLinkedInAuthorizeUrl,
+  linkedInMetricRows,
   linkedInStatusLabel,
+  parseLinkedInSnapshot,
 } from "@/lib/bi/one-touch-connectors";
 
 describe("lista de integrações sucinta", () => {
@@ -40,6 +42,8 @@ describe("lista de integrações sucinta", () => {
       status: "/status",
       start: "/auth/linkedin/start",
       disconnect: "/disconnect/linkedin",
+      metrics: "/metrics/linkedin?brand=micheleto-growth",
+      sync: "/sync/linkedin",
     });
     for (const path of Object.values(LINKEDIN_API_PATHS)) {
       expect(`/api${path}`).not.toContain("/api/api");
@@ -94,5 +98,30 @@ describe("lista de integrações sucinta", () => {
         tokenExpiresAt: null,
       }),
     ).toEqual({ label: "Conectado", tone: "success" });
+    // Falha ao conferir nunca vira "Não conectado" fingido.
+    expect(
+      linkedInStatusLabel({
+        configured: false,
+        connected: false,
+        memberName: null,
+        tokenExpiresAt: null,
+        unknown: true,
+      }).label,
+    ).toBe("Não consegui conferir");
+  });
+
+  it("snapshot real: identidade e métricas presentes; ausência não vira zero", () => {
+    const snap = parseLinkedInSnapshot({
+      fetchedAt: "2026-12-30T03:30:00.000Z",
+      member: { name: "Guilherme Micheleto" },
+      analyticsApproved: false,
+      metrics: { followers: 120, impressions: null, likes: "9" },
+    });
+    expect(snap?.memberName).toBe("Guilherme Micheleto");
+    expect(snap?.analyticsApproved).toBe(false);
+    expect(linkedInMetricRows(snap)).toEqual([{ label: "Seguidores da página", value: 120 }]);
+    expect(parseLinkedInSnapshot({ fetchedAt: "não é data" })).toBeNull();
+    expect(parseLinkedInSnapshot(null)).toBeNull();
+    expect(linkedInMetricRows(null)).toEqual([]);
   });
 });

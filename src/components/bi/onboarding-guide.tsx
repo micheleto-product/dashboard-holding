@@ -163,14 +163,17 @@ export function OnboardingGuide() {
               )}
               {step.id === "contas" && (
                 <ul className="mt-3 space-y-2">
-                  {MICHELETO_GROWTH_ACCOUNTS.slice(0, 4).map((account) => (
-                    <li key={account.id} className="text-xs">
-                      <span className="font-medium">{account.name}</span>
-                      <span className="block text-muted-foreground">{account.statusLabel}</span>
-                    </li>
-                  ))}
+                  {MICHELETO_GROWTH_ACCOUNTS.filter((a) => a.id !== "linkedin")
+                    .slice(0, 4)
+                    .map((account) => (
+                      <li key={account.id} className="text-xs">
+                        <span className="font-medium">{account.name}</span>
+                        <span className="block text-muted-foreground">{account.statusLabel}</span>
+                      </li>
+                    ))}
                   <li className="text-xs text-muted-foreground">
-                    +{MICHELETO_GROWTH_ACCOUNTS.length - 4} contas abaixo
+                    LinkedIn e mais {MICHELETO_GROWTH_ACCOUNTS.length - 5} contas abaixo, com estado
+                    ao vivo
                   </li>
                 </ul>
               )}

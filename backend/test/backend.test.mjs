@@ -631,6 +631,15 @@ test("conectar LinkedIn em um toque pela sessão do Sinal, retorno vinculado", a
     const status = await (await fetch(`${base}/api/status`, { headers: { cookie: dono } })).json();
     assert.equal(status.linkedin.connected, true);
     assert.equal(status.linkedin.memberName, "Guilherme Micheleto");
+    assert.equal(status.linkedin.analyticsApproved, false);
+    assert.ok(status.linkedin.connectedAt);
+    // Primeira leitura já gravada no retorno do OAuth: dado real imediato,
+    // sem esperar cron nem outra visita.
+    const fresh = await (await fetch(`${base}/api/metrics/linkedin?brand=micheleto-growth`, { headers: { cookie: dono } })).json();
+    assert.equal(fresh.connected, true);
+    assert.equal(fresh.snapshot.member.name, "Guilherme Micheleto");
+    assert.equal(fresh.snapshot.source, "linkedin_api_official");
+    assert.equal(fresh.snapshot.analyticsApproved, false);
 
     // Snapshot salvo da tentativa anterior e de outra empresa (intocável).
     await store.appendSnapshot("micheleto-growth", { fetchedAt: new Date().toISOString(), source: "linkedin_api_official", metrics: { impressions: 188 } });

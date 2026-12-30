@@ -13,16 +13,11 @@ describe("Mídias e conector LinkedIn", () => {
     expect(isMediaSection("site-seo")).toBe(false);
   });
 
-  it("LinkedIn da Micheleto Growth está zerado: sem snapshot antigo, sem número fingido", () => {
+  it("LinkedIn da Micheleto Growth sem estado fixo: estado real vem do servidor", () => {
     expect(LINKEDIN_CONNECTOR.brandId).toBe("micheleto-growth");
-    expect(LINKEDIN_CONNECTOR.statusLabel).toContain("Não conectado");
-    expect(LINKEDIN_CONNECTOR.statusLabel).toContain("sem dado");
-    expect(LINKEDIN_CONNECTOR.currentSource).toBe("Nenhuma fonte conectada");
-    expect(LINKEDIN_CONNECTOR.demoNotice).toContain("Sem número até conectar");
-    expect(LINKEDIN_CONNECTOR.nextStep).toContain("Conectar");
-    expect(LINKEDIN_CONNECTOR.safeguards.join(" ")).toContain("Sem pedir senha");
-    expect(LINKEDIN_CONNECTOR.safeguards.join(" ")).toContain("zera os dados salvos");
-    // Página zerada não é demonstração: ausência de dado aparece como ausência.
+    // Nenhum texto de estado gravado na constante: já contradisse a conexão real.
+    expect(Object.keys(LINKEDIN_CONNECTOR).sort()).toEqual(["brandId", "brandName", "id", "name"]);
+    // Página não é demonstração: ausência de dado aparece como ausência.
     expect(isDemoSectionPage("micheleto-growth", "linkedin")).toBe(false);
     expect(isDemoSectionPage("sinal", "linkedin")).toBe(true);
   });

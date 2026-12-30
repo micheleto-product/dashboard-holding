@@ -27,6 +27,7 @@ export async function syncLinkedIn({ config, store, fetchImpl = fetch }) {
     source: "linkedin_api_official",
     fetchedAt,
     member: null,
+    analyticsApproved: /(^|\s)(r_organization_social|rw_organization_admin)(\s|$)/.test(connection.scope || ""),
     organizationUrn: null,
     metrics: null,
     errors: {},

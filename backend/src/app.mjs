@@ -212,11 +212,15 @@ export function createHandler({ config, store, fetchImpl = fetch }) {
             missingConfig: actor.role === "admin" ? config.missingForOAuth : undefined,
             connected: Boolean(connection?.accessToken),
             memberName: connection?.memberName || null,
+            connectedAt: connection?.connectedAt || null,
+            // Analytics de página só com aprovação da Community Management
+            // API (escopo de organização); identidade não é analytics.
+            analyticsApproved: /(^|\s)(r_organization_social|rw_organization_admin)(\s|$)/.test(connection?.scope || ""),
             organizationUrn: connection?.organizationUrn || null,
             tokenExpiresAt: connection?.expiresAt
               ? new Date(connection.expiresAt).toISOString()
               : null,
-            scopes: config.linkedin.scopes,
+            scopes: connection?.scope || config.linkedin.scopes,
           },
           whatsapp: whatsappStatus(config),
           syncIntervalMinutes: config.syncIntervalMinutes,
@@ -418,7 +422,9 @@ export function createHandler({ config, store, fetchImpl = fetch }) {
           connectedAt: new Date().toISOString(),
         });
         log("info", "linkedin conectado via oauth", { member: user.name || "sem nome" });
-        runSync().catch(() => {});
+        // Aguarda a primeira leitura antes de voltar: em serverless, trabalho
+        // solto depois da resposta pode ser congelado e o dado nunca aparece.
+        await runSync().catch(() => {});
         return redirect(res, config.frontendRedirectUrl, "linkedin=conectado");
       }
 
@@ -460,16 +466,25 @@ export function createHandler({ config, store, fetchImpl = fetch }) {
         const brand = url.searchParams.get("brand") || LINKEDIN_BRAND;
         if (!KNOWN_BRANDS.includes(brand)) return fail(req, res, 400, "unknown_brand");
         if (!(await requireActor(req, res, { brand, channel: "linkedin" }))) return;
-        const latest = await store.latestSnapshot(brand);
+        let latest = await store.latestSnapshot(brand);
         const staleAfterMs = config.syncIntervalMinutes * 60_000;
-        const stale =
-          !latest || Date.now() - new Date(latest.fetchedAt).getTime() > staleAfterMs;
-        if (stale && brand === LINKEDIN_BRAND) runSync().catch(() => {});
+        const isStale = (snap) =>
+          !snap || Date.now() - new Date(snap.fetchedAt).getTime() > staleAfterMs;
+        const connected = Boolean((await store.loadConnection())?.accessToken);
+        let syncReason = null;
+        if (isStale(latest) && brand === LINKEDIN_BRAND && connected) {
+          // Leitura fresca aguardada: quem abre a página vê o dado real da
+          // API oficial agora, não um snapshot velho ou vazio.
+          const result = await runSync().catch(() => ({ ok: false, reason: "sync_failed" }));
+          if (result?.ok) latest = result.snapshot;
+          else syncReason = result?.reason || "sync_failed";
+        }
         return send(req, res, 200, {
           ok: true,
           brand,
-          connected: Boolean((await store.loadConnection())?.accessToken),
-          stale,
+          connected,
+          stale: isStale(latest),
+          syncReason,
           snapshot: latest,
         });
       }
