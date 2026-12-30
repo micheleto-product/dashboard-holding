@@ -34,6 +34,7 @@ import { LinkedInConnect } from "./linkedin-connect";
 import { GoogleConnect } from "./google-connect";
 import { MetaConnect } from "./meta-connect";
 import { TikTokConnect } from "./tiktok-connect";
+import { CrmConnect } from "./crm-connect";
 import { useAppState } from "./app-state";
 import { BRANDS } from "@/lib/bi/brands";
 
@@ -110,6 +111,19 @@ export function IntegrationsSheet({ trigger }: { trigger: ReactNode }) {
               return (
                 <li key={connector.id}>
                   <TikTokConnect
+                    name={connector.name}
+                    info={connector.info}
+                    icon={Icon}
+                    expanded={expanded}
+                    onToggle={toggle}
+                  />
+                </li>
+              );
+            }
+            if (connector.id === "crm") {
+              return (
+                <li key={connector.id}>
+                  <CrmConnect
                     name={connector.name}
                     info={connector.info}
                     icon={Icon}

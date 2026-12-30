@@ -21,6 +21,10 @@ import {
   parseTikTokSnapshot,
   tiktokMetricRows,
   tiktokStatusLabel,
+  CRM_API_PATHS,
+  crmMetricRows,
+  crmStatusLabel,
+  parseCrmSnapshot,
 } from "@/lib/bi/one-touch-connectors";
 
 describe("lista de integrações sucinta", () => {
@@ -45,7 +49,7 @@ describe("lista de integrações sucinta", () => {
     }
   });
 
-  it("LinkedIn, Google, Meta e TikTok gratuitos ao vivo; demais em preparação, sem fingir conexão", () => {
+  it("LinkedIn, Google, Meta, TikTok e CRM gratuitos ao vivo; demais em preparação, sem fingir conexão", () => {
     const live = ONE_TOUCH_CONNECTORS.filter((c) => c.state === "live").map((c) => c.id);
     expect(live).toEqual([
       "linkedin",
@@ -57,6 +61,7 @@ describe("lista de integrações sucinta", () => {
       "google-ads",
       "youtube",
       "tiktok",
+      "crm",
     ]);
     for (const c of ONE_TOUCH_CONNECTORS.filter((c) => !live.includes(c.id))) {
       expect(c.state).toBe("prepared");
@@ -288,5 +293,47 @@ describe("TikTok gratuito em um toque", () => {
     ]);
     expect(parseTikTokSnapshot(null)).toBeNull();
     expect(tiktokMetricRows(null)).toEqual([]);
+  });
+});
+
+describe("CRM gratuito via webhook", () => {
+  it("caminhos sem repetir /api e estado honesto", () => {
+    for (const path of Object.values(CRM_API_PATHS)) {
+      expect(`/api${path}`).not.toContain("/api/api");
+    }
+    expect(crmStatusLabel(null).label).toBe("Verificando");
+    expect(
+      crmStatusLabel({ configured: true, connected: false, sourceName: null }).label,
+    ).toBe("Não conectado");
+    expect(
+      crmStatusLabel({ configured: true, connected: true, sourceName: null, lastEventAt: null })
+        .label,
+    ).toBe("Aguardando primeiro evento");
+    expect(
+      crmStatusLabel({
+        configured: true,
+        connected: true,
+        sourceName: "CRM",
+        lastEventAt: "2026-12-30T02:00:00.000Z",
+      }).label,
+    ).toBe("Conectado");
+  });
+
+  it("só número real: contador nunca recebido fica de fora", () => {
+    const snapshot = parseCrmSnapshot({
+      fetchedAt: "2026-12-30T02:00:00.000Z",
+      period: "Desde a conexão do CRM",
+      sourceName: "CRM Teste",
+      metrics: {
+        crm: { leads: 3, dealsCreated: null, dealsWon: 1, dealsLost: null, revenueWon: 2000, events: 4 },
+      },
+    });
+    expect(crmMetricRows(snapshot)).toEqual([
+      { label: "Leads recebidos", value: 3 },
+      { label: "Negócios ganhos", value: 1 },
+      { label: "Receita ganha (R$)", value: 2000 },
+    ]);
+    expect(parseCrmSnapshot({ fetchedAt: "não é data" })).toBeNull();
+    expect(crmMetricRows(null)).toEqual([]);
   });
 });

@@ -32,7 +32,7 @@ export const ONE_TOUCH_CONNECTORS: OneTouchConnector[] = [
   { id: "youtube", name: "YouTube", info: "Vídeos e audiência", state: "live" },
   { id: "tiktok", name: "TikTok", info: "Vídeos e engajamento", state: "live" },
   { id: "whatsapp", name: "WhatsApp Business", info: "Resumo e atendimento", state: "prepared" },
-  { id: "crm", name: "CRM", info: "Funil e receita", state: "prepared" },
+  { id: "crm", name: "CRM", info: "Funil e receita", state: "live" },
 ];
 
 /**
@@ -541,5 +541,86 @@ export function tiktokStatusLabel(status: TikTokConnectionStatus | null): {
   if (status.unknown) return { label: "Não consegui conferir", tone: "warning" };
   if (!status.configured) return { label: "Ativação pendente", tone: "warning" };
   if (!status.connected) return { label: "Não conectado", tone: "neutral" };
+  return { label: "Conectado", tone: "success" };
+}
+
+/**
+ * CRM gratuito via webhook, por empresa: o Sinal gera endereço + chave
+ * secreta, o admin cola no CRM ou na automação e os eventos reais entram
+ * autenticados. Sem evento, sem número: contador nunca recebido fica de
+ * fora, nunca zero inventado.
+ */
+export const CRM_API_PATHS = {
+  status: "/crm/status",
+  connect: "/crm/connect",
+  disconnect: "/disconnect/crm",
+  metrics: "/metrics/crm",
+} as const;
+
+export type CrmConnectionStatus = {
+  configured: boolean;
+  connected: boolean;
+  sourceName: string | null;
+  connectedAt?: string | null;
+  lastEventAt?: string | null;
+  unknown?: boolean;
+};
+
+export type CrmSnapshot = {
+  fetchedAt: string;
+  period: string;
+  sourceName: string | null;
+  metrics: Record<string, number | null>;
+};
+
+export function parseCrmSnapshot(value: unknown): CrmSnapshot | null {
+  if (!value || typeof value !== "object") return null;
+  const snap = value as Record<string, unknown>;
+  if (typeof snap["fetchedAt"] !== "string" || Number.isNaN(Date.parse(snap["fetchedAt"])))
+    return null;
+  const raw = ((snap["metrics"] as Record<string, unknown> | null)?.["crm"] || {}) as Record<
+    string,
+    unknown
+  >;
+  return {
+    fetchedAt: snap["fetchedAt"],
+    period: typeof snap["period"] === "string" ? snap["period"] : "Desde a conexão do CRM",
+    sourceName: typeof snap["sourceName"] === "string" ? snap["sourceName"] : null,
+    metrics: Object.fromEntries(
+      Object.entries(raw).map(([k, v]) => [
+        k,
+        typeof v === "number" && Number.isFinite(v) ? v : null,
+      ]),
+    ),
+  };
+}
+
+const CRM_METRIC_LABELS: [string, string][] = [
+  ["leads", "Leads recebidos"],
+  ["dealsCreated", "Negócios criados"],
+  ["dealsWon", "Negócios ganhos"],
+  ["dealsLost", "Negócios perdidos"],
+  ["revenueWon", "Receita ganha (R$)"],
+];
+
+/** Só número real presente; ausência fica de fora, nunca zero. */
+export function crmMetricRows(
+  snapshot: CrmSnapshot | null,
+): { label: string; value: number }[] {
+  if (!snapshot) return [];
+  return CRM_METRIC_LABELS.flatMap(([key, label]) => {
+    const value = snapshot.metrics[key];
+    return typeof value === "number" ? [{ label, value }] : [];
+  });
+}
+
+export function crmStatusLabel(status: CrmConnectionStatus | null): {
+  label: string;
+  tone: "success" | "warning" | "neutral";
+} {
+  if (!status) return { label: "Verificando", tone: "neutral" };
+  if (status.unknown) return { label: "Não consegui conferir", tone: "warning" };
+  if (!status.connected) return { label: "Não conectado", tone: "neutral" };
+  if (!status.lastEventAt) return { label: "Aguardando primeiro evento", tone: "warning" };
   return { label: "Conectado", tone: "success" };
 }
