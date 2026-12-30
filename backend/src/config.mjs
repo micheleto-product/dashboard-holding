@@ -74,6 +74,11 @@ export function loadConfig(env = process.env) {
     meta: {
       appId: env.META_APP_ID || "",
       appSecret: env.META_APP_SECRET || "",
+      // App novo (Instagram + Página) usa Facebook Login for Business:
+      // as permissões vivem numa configuração do painel Meta e o diálogo
+      // recebe config_id em vez de scope. Sem esta variável, o fluxo
+      // clássico por scope continua valendo para app antigo compatível.
+      loginConfigId: env.META_LOGIN_CONFIG_ID || "",
       redirectUri:
         env.META_REDIRECT_URI ||
         (productionOrigin ? `${productionOrigin}/api/auth/meta/callback` : ""),

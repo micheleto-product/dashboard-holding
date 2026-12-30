@@ -70,6 +70,15 @@ test("URL oficial da Meta e normalização sem zero inventado", () => {
   const url = new URL(buildMetaAuthorizeUrl(makeConfig(), "state-abc"));
   assert.equal(url.hostname, "www.facebook.com");
   assert.ok(url.searchParams.get("scope").includes("instagram_manage_insights"));
+  assert.equal(url.searchParams.get("config_id"), null);
+
+  const businessUrl = new URL(buildMetaAuthorizeUrl(
+    makeConfig({ META_LOGIN_CONFIG_ID: "config-123" }), "state-abc",
+  ));
+  assert.equal(businessUrl.searchParams.get("config_id"), "config-123");
+  assert.equal(businessUrl.searchParams.get("override_default_response_type"), "true");
+  assert.equal(businessUrl.searchParams.get("response_type"), "code");
+  assert.equal(businessUrl.searchParams.get("scope"), null);
   assert.deepEqual(normalizeMetaAdsMetrics({ data: [] }), {
     spend: null, clicks: null, impressions: null, conversions: null,
   });

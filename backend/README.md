@@ -107,11 +107,17 @@ Desconectar revoga no Google e zera conexão e snapshots só daquela empresa.
 Um único Facebook Login oficial por empresa, somente leitura. Ativação
 única e gratuita do dono, sem cartão:
 
-1. Em https://developers.facebook.com criar o app "Sinal" (grátis).
-2. Adicionar o produto Facebook Login e, nas configurações, o redirect
-   exatamente `https://sinal-tawny.vercel.app/api/auth/meta/callback`.
-3. Salvar `META_APP_ID` e `META_APP_SECRET` nas variáveis da Vercel
-   (nunca no chat nem no repositório) e redeployar.
+1. Em https://developers.facebook.com criar o app "Sinal" (grátis) já
+   com os casos de uso Instagram e Página. App criado só com Facebook
+   Login clássico não recebe essas permissões depois.
+2. Em Facebook Login for Business, salvar o redirect exatamente
+   `https://sinal-tawny.vercel.app/api/auth/meta/callback` e criar uma
+   configuração de login somente leitura (token de usuário; ativos
+   Página, Instagram e conta de anúncios; permissões do Sinal).
+3. Salvar `META_APP_ID`, `META_APP_SECRET` e `META_LOGIN_CONFIG_ID`
+   nas variáveis da Vercel (nunca no chat nem no repositório) e redeployar.
+   Com `META_LOGIN_CONFIG_ID`, o Sinal manda `config_id` e não manda
+   `scope`; sem ele, usa o fluxo clássico por `scope`.
 4. No Sinal, Conectar contas, expandir Instagram, Facebook ou Meta Ads,
    tocar Conectar, autorizar na Meta e escolher página/perfil/conta.
 

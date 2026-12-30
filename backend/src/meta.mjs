@@ -26,9 +26,17 @@ export function buildMetaAuthorizeUrl(config, state) {
     client_id: config.meta.appId,
     redirect_uri: config.meta.redirectUri,
     state,
-    scope: META_SCOPES.join(","),
     response_type: "code",
   });
+  if (config.meta.loginConfigId) {
+    // Facebook Login for Business: permissões e ativos vêm da configuração
+    // criada no painel Meta. Enviar scope junto pode derrubar permissões;
+    // override_default_response_type garante retorno com code no callback.
+    params.set("config_id", config.meta.loginConfigId);
+    params.set("override_default_response_type", "true");
+  } else {
+    params.set("scope", META_SCOPES.join(","));
+  }
   return `https://www.facebook.com/${config.meta.apiVersion}/dialog/oauth?${params}`;
 }
 
