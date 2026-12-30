@@ -10,6 +10,7 @@ import {
 import { Building2, LockKeyhole, LogOut, ShieldCheck, UserPlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { SinalLogo } from "./sinal-logo";
+import { InstallAppButton } from "./install-app";
 import { Input } from "@/components/ui/input";
 import {
   ACCOUNTS_KEY,
@@ -251,6 +252,9 @@ function LoginScreen({ onLogin }: { onLogin: (u: CorporateUser) => void }) {
             Conta ligada à holding. Administrador cria coadministrador, visualizador, exportação e
             produção dentro do Sinal.
           </p>
+          <div className="mt-4 flex justify-center">
+            <InstallAppButton />
+          </div>
         </div>
         <div
           className="mb-4 grid grid-cols-2 gap-2"

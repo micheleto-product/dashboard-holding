@@ -319,7 +319,7 @@ function AssistantPage() {
       </div>
 
       <form
-        className="sticky bottom-0 pb-4"
+        className="sticky bottom-[calc(4.5rem+env(safe-area-inset-bottom))] pb-4 md:bottom-0"
         onSubmit={(e) => {
           e.preventDefault();
           send(input);

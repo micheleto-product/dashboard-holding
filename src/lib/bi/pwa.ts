@@ -20,6 +20,58 @@ export function serviceWorkerUrl(baseUrl: string): string {
   return `${base}sw.js`;
 }
 
+/** Evento que o Chrome/Android dispara quando o Sinal pode ser instalado. */
+export interface BeforeInstallPromptEvent extends Event {
+  prompt: () => Promise<void>;
+  userChoice: Promise<{ outcome: "accepted" | "dismissed"; platform: string }>;
+}
+
+export type InstallPlatform = "ios" | "android" | "other";
+
+/**
+ * Plataforma só para a instrução curta de instalação. iPad recente se
+ * apresenta como Mac no user agent, então toque múltiplo desempata.
+ */
+export function detectInstallPlatform(userAgent: string, maxTouchPoints = 0): InstallPlatform {
+  if (/iphone|ipad|ipod/i.test(userAgent)) return "ios";
+  if (/macintosh/i.test(userAgent) && maxTouchPoints > 1) return "ios";
+  if (/android/i.test(userAgent)) return "android";
+  return "other";
+}
+
+/** Já instalado: janela standalone (Android/desktop) ou o sinal do iOS. */
+export function isStandaloneDisplay(standaloneMedia: boolean, iosStandalone?: boolean): boolean {
+  return standaloneMedia || iosStandalone === true;
+}
+
+export interface InstallInstructions {
+  title: string;
+  steps: string[];
+}
+
+/** Instrução curta quando o navegador não oferece a instalação em um toque. */
+export function installInstructions(platform: InstallPlatform): InstallInstructions[] {
+  const ios: InstallInstructions = {
+    title: "No iPhone ou iPad",
+    steps: [
+      "Toque em Compartilhar no navegador.",
+      "Escolha “Adicionar à Tela de Início”.",
+      "Confirme em Adicionar. O Sinal abre pelo ícone, como app.",
+    ],
+  };
+  const android: InstallInstructions = {
+    title: "No Android",
+    steps: [
+      "Abra o menu do navegador, nos três pontos.",
+      "Toque em “Instalar app” ou “Adicionar à tela inicial”.",
+      "Confirme. O Sinal abre pelo ícone, como app.",
+    ],
+  };
+  if (platform === "ios") return [ios];
+  if (platform === "android") return [android];
+  return [android, ios];
+}
+
 export function registerServiceWorker(): void {
   if (typeof window === "undefined") return;
   const env: PwaEnv = {
