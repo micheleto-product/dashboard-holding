@@ -58,6 +58,11 @@ test("backup funciona no KV e volta para arquivo", async () => {
     let result = null;
     if (cmd === "GET") result = data.get(k) ?? null;
     if (cmd === "SET") { data.set(k, v); result = "OK"; }
+    if (cmd === "EVAL") { // CAS: [EVAL, script, 1, key, isNil, expected, next]
+      const [, , , key, isNil, expected, next] = JSON.parse(opts.body);
+      const cur = data.get(key) ?? null;
+      if ((isNil === "1" && cur === null) || (isNil !== "1" && cur === expected)) { data.set(key, next); result = 1; } else result = 0;
+    }
     return { ok: true, status: 200, text: async () => JSON.stringify({ result }) };
   };
   const kv = new KvStore({ url: "https://kv.example", token: "t", encryptionKeyB64: key, fetchImpl });

@@ -216,13 +216,21 @@ export function createHandler({ config, store, fetchImpl = fetch }) {
   };
   const sessionUser = async (req) => verifySessionToken(cookieValue(req, "sinal_session"), config.sessionSecret, await allCorporateUsers());
   const saveStoredAccount = async (account) => {
-    const stored = store.loadAccounts ? await store.loadAccounts() : [];
     const canonical = normalizeCorporateUser(account);
-    const next = dedupeCorporateUsers([
-      ...stored.filter((u) => u.id !== canonical.id && !(isOwnerEmail(canonical.email) && isOwnerEmail(u.email))),
-      canonical,
-    ]);
-    if (store.saveAccounts) await store.saveAccounts(next);
+    // CAS no KV: outra instância gravando conta ao mesmo tempo não apaga
+    // esta, nem esta apaga a dela.
+    if (store.mutateAccounts) {
+      await store.mutateAccounts((stored) => dedupeCorporateUsers([
+        ...stored.filter((u) => u.id !== canonical.id && !(isOwnerEmail(canonical.email) && isOwnerEmail(u.email))),
+        canonical,
+      ]));
+    } else if (store.saveAccounts) {
+      const stored = store.loadAccounts ? await store.loadAccounts() : [];
+      await store.saveAccounts(dedupeCorporateUsers([
+        ...stored.filter((u) => u.id !== canonical.id && !(isOwnerEmail(canonical.email) && isOwnerEmail(u.email))),
+        canonical,
+      ]));
+    }
     return canonical;
   };
 
@@ -252,7 +260,7 @@ export function createHandler({ config, store, fetchImpl = fetch }) {
 
   // Fila por instância: validar + salvar conta é seção atômica aqui, para
   // dois POSTs concorrentes não apagarem um ao outro no read-modify-write.
-  // Entre instâncias serverless, o fechamento completo pede CAS no KV.
+  // Entre instâncias serverless, o CAS no KV (mutateAccounts) fecha a corrida.
   let accountsQueue = Promise.resolve();
   const withAccountsLock = (fn) => {
     const run = accountsQueue.then(fn, fn);
@@ -433,8 +441,8 @@ export function createHandler({ config, store, fetchImpl = fetch }) {
         const passwordOk = authenticateCorporateUser(await allCorporateUsers(), user.email, body?.password || "")?.id === user.id;
         const codeOk = user.mfaEnabled !== true || (await verifyCurrentMfa(user, body?.code)).ok;
         if (!passwordOk || !codeOk) return fail(req, res, 401, "delete_invalid");
-        const stored = store.loadAccounts ? await store.loadAccounts() : [];
-        if (store.saveAccounts) await store.saveAccounts(stored.filter((u) => u.id !== user.id && !(isOwnerEmail(user.email) && isOwnerEmail(u.email))));
+        if (store.mutateAccounts) await store.mutateAccounts((stored) => stored.filter((u) => u.id !== user.id && !(isOwnerEmail(user.email) && isOwnerEmail(u.email))));
+        else if (store.saveAccounts) await store.saveAccounts((store.loadAccounts ? await store.loadAccounts() : []).filter((u) => u.id !== user.id && !(isOwnerEmail(user.email) && isOwnerEmail(u.email))));
         log("warn", "conta excluida pelo proprio usuario", { user: user.id });
         return send(req, res, 200, { ok: true, deleted: true }, { "set-cookie": clearSessionCookie });
       }
@@ -1378,7 +1386,14 @@ export function createHandler({ config, store, fetchImpl = fetch }) {
             if (store.appendWhatsappAudit) await store.appendWhatsappAudit(auditEntry({ event: "auto-reply", phone: msg.phone, decision: sent.ok ? decision.action : "send_failed" }));
           }
         }
-        if (messages.length && store.saveWhatsappOptIns) await store.saveWhatsappOptIns(optIns);
+        if (messages.length && store.mutateWhatsappOptIns) {
+          const touched = new Map(optIns.filter((o) => messages.some((m) => m.phone === o.phone)).map((o) => [o.phone, o]));
+          await store.mutateWhatsappOptIns((fresh) => {
+            const merged = fresh.map((o) => touched.get(o.phone) || o);
+            for (const [phone, record] of touched) if (!merged.some((o) => o.phone === phone)) merged.push(record);
+            return merged;
+          });
+        } else if (messages.length && store.saveWhatsappOptIns) await store.saveWhatsappOptIns(optIns);
         return send(req, res, 200, { ok: true, received: messages.length, decisions });
       }
 
@@ -1415,12 +1430,11 @@ export function createHandler({ config, store, fetchImpl = fetch }) {
           return fail(req, res, 400, "unknown_brand_scope");
         const record = buildOptIn(body);
         if (!record) return fail(req, res, 400, "invalid_phone");
-        const optIns = store.loadWhatsappOptIns ? await store.loadWhatsappOptIns() : [];
-        const existing = optIns.find((o) => o.phone === record.phone);
-        const next = existing
+        const upsert = (optIns) => optIns.some((o) => o.phone === record.phone)
           ? optIns.map((o) => (o.phone === record.phone ? { ...record, lastInboundAt: o.lastInboundAt || null, lastMessageId: o.lastMessageId } : o))
           : [...optIns, record];
-        if (store.saveWhatsappOptIns) await store.saveWhatsappOptIns(next);
+        if (store.mutateWhatsappOptIns) await store.mutateWhatsappOptIns(upsert);
+        else if (store.saveWhatsappOptIns) await store.saveWhatsappOptIns(upsert(store.loadWhatsappOptIns ? await store.loadWhatsappOptIns() : []));
         if (store.appendWhatsappAudit) await store.appendWhatsappAudit(auditEntry({ event: "opt-in-registered", phone: record.phone, brand: brands.join(","), decision: "opted-in" }));
         return send(req, res, 201, { ok: true, optIn: { ...record, phone: maskPhone(record.phone) } });
       }

@@ -141,6 +141,17 @@ export class Store {
     this.#writeJson("accounts.json", accounts);
     return accounts;
   }
+  /** Lê, transforma e grava na mesma operação; no KV vira CAS entre instâncias. */
+  async mutateAccounts(fn) {
+    const next = fn(await this.loadAccounts());
+    this.#writeJson("accounts.json", validateAccountsList(next));
+    return next;
+  }
+  async mutateWhatsappOptIns(fn) {
+    const next = validateOptIns(fn(await this.loadWhatsappOptIns()));
+    this.#writeJson("whatsapp-opt-ins.json", next);
+    return next;
+  }
 
   async clearConnection() {
     this.#writeJson("connection.json", null);
@@ -315,6 +326,40 @@ export class KvStore extends Store {
     await this.#command(["SET", `sinal:${key}`, JSON.stringify(value)]);
     return value;
   }
+  /**
+   * Read-modify-write com CAS (compare-and-swap) via Lua: grava só se o
+   * valor no KV ainda for exatamente o que foi lido; se outra instância
+   * gravou no meio, relê e reaplica a transformação. Sem isso, duas
+   * instâncias serverless apagavam a escrita uma da outra (conta criada,
+   * conexão de outra empresa, snapshot). fn precisa ser reaplicável.
+   */
+  async #mutate(key, fallback, fn, { corruptAsFallback = false } = {}) {
+    const script = "local cur=redis.call('GET',KEYS[1]); if ARGV[1]=='1' then if cur then return 0 end elseif cur~=ARGV[2] then return 0 end; redis.call('SET',KEYS[1],ARGV[3]); return 1";
+    for (let attempt = 0; attempt < 12; attempt++) {
+      const raw = await this.#command(["GET", `sinal:${key}`]);
+      let value;
+      if (raw == null) value = structuredClone(fallback);
+      else {
+        try { value = JSON.parse(raw); } catch {
+          if (!corruptAsFallback) { const err = new Error(`store_corrupt:${key}`); err.code = "store_corrupt"; throw err; }
+          value = structuredClone(fallback);
+        }
+      }
+      const next = fn(value);
+      const nextRaw = JSON.stringify(next);
+      if (nextRaw === raw) return next;
+      const ok = await this.#command(["EVAL", script, 1, `sinal:${key}`, raw == null ? "1" : "0", raw ?? "", nextRaw]);
+      if (Number(ok) === 1) return next;
+      await new Promise((r) => setTimeout(r, Math.min(5 * (attempt + 1), 50) + Math.random() * 10));
+    }
+    const err = new Error(`kv_conflict:${key}`); err.code = "kv_conflict"; throw err;
+  }
+  async mutateAccounts(fn) {
+    return this.#mutate("accounts", [], (list) => validateAccountsList(fn(validateAccountsList(list))));
+  }
+  async mutateWhatsappOptIns(fn) {
+    return this.#mutate("whatsapp-opt-ins", [], (list) => validateOptIns(fn(validateOptIns(list))));
+  }
   async saveConnection(connection) {
     const { accessToken, refreshToken, ...rest } = connection;
     return this.#set("connection", { ...rest, accessTokenEnc: accessToken ? this.encrypt(accessToken) : null, refreshTokenEnc: refreshToken ? this.encrypt(refreshToken) : null });
@@ -334,28 +379,26 @@ export class KvStore extends Store {
   async loadWhatsappOptIns() { return validateOptIns(await this.#get("whatsapp-opt-ins", [])); }
   async saveWhatsappOptIns(optIns) { return this.#set("whatsapp-opt-ins", validateOptIns(optIns)); }
   async appendWhatsappAudit(entry) {
-    let all = [];
-    try { all = await this.#get("whatsapp-audit", []); } catch { all = []; }
-    if (!Array.isArray(all)) all = [];
-    all.push(entry);
-    await this.#set("whatsapp-audit", all.slice(-500));
+    await this.#mutate("whatsapp-audit", [], (all) => [...(Array.isArray(all) ? all : []), entry].slice(-500), { corruptAsFallback: true });
     return entry;
   }
   async appendSnapshot(brand, snapshot) {
-    let all = {};
-    try { all = await this.#get("snapshots", {}); } catch { all = {}; }
-    const list = all[brand] || []; list.push(snapshot); all[brand] = list.slice(-500);
-    await this.#set("snapshots", all); return snapshot;
+    await this.#mutate("snapshots", {}, (all) => {
+      const base = all && typeof all === "object" && !Array.isArray(all) ? all : {};
+      return { ...base, [brand]: [...(Array.isArray(base[brand]) ? base[brand] : []), snapshot].slice(-500) };
+    }, { corruptAsFallback: true });
+    return snapshot;
   }
   async latestSnapshot(brand) { let all={}; try { all = await this.#get("snapshots", {}); } catch { return null; } const list = all[brand] || []; return list.length ? list[list.length - 1] : null; }
   async snapshotHistory(brand, limit = 50) { let all={}; try { all = await this.#get("snapshots", {}); } catch { return []; } const list = all[brand] || []; return list.slice(-Math.min(limit, 500)); }
 
   async saveProviderConnection(provider, brand, connection) {
-    let all = {};
-    try { all = await this.#get("provider-connections", {}); } catch { all = {}; }
-    if (!all || typeof all !== "object" || Array.isArray(all)) all = {};
-    all[providerKey(provider, brand)] = encryptConnection(this, connection);
-    await this.#set("provider-connections", all);
+    const key = providerKey(provider, brand);
+    const encrypted = encryptConnection(this, connection);
+    await this.#mutate("provider-connections", {}, (all) => ({
+      ...(all && typeof all === "object" && !Array.isArray(all) ? all : {}),
+      [key]: encrypted,
+    }), { corruptAsFallback: true });
   }
   async loadProviderConnection(provider, brand) {
     let all = {};
@@ -363,12 +406,12 @@ export class KvStore extends Store {
     return decryptConnection(this, all?.[providerKey(provider, brand)] || null);
   }
   async clearProviderConnection(provider, brand) {
-    let all = {};
-    try { all = await this.#get("provider-connections", {}); } catch { all = {}; }
-    if (all && typeof all === "object" && !Array.isArray(all)) {
-      delete all[providerKey(provider, brand)];
-      await this.#set("provider-connections", all);
-    }
+    const key = providerKey(provider, brand);
+    await this.#mutate("provider-connections", {}, (all) => {
+      const base = all && typeof all === "object" && !Array.isArray(all) ? { ...all } : {};
+      delete base[key];
+      return base;
+    }, { corruptAsFallback: true });
   }
 
   /** Bloqueio de login no KV: atômico via Lua, com expiração; vale entre instâncias. */
@@ -412,12 +455,13 @@ export class KvStore extends Store {
 
   /** Zera só os snapshots da empresa pedida; outras empresas ficam intactas. */
   async clearSnapshots(brand) {
-    let all = {};
-    try { all = await this.#get("snapshots", {}); } catch { all = {}; }
-    if (!all || typeof all !== "object" || Array.isArray(all)) all = {};
-    const removed = Array.isArray(all[brand]) ? all[brand].length : 0;
-    delete all[brand];
-    await this.#set("snapshots", all);
+    let removed = 0;
+    await this.#mutate("snapshots", {}, (all) => {
+      const base = all && typeof all === "object" && !Array.isArray(all) ? { ...all } : {};
+      removed = Array.isArray(base[brand]) ? base[brand].length : 0;
+      delete base[brand];
+      return base;
+    }, { corruptAsFallback: true });
     return removed;
   }
 }
