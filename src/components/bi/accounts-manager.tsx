@@ -93,6 +93,47 @@ function MfaPanel() {
   );
 }
 
+function PasswordPanel() {
+  const { user } = useAuth();
+  const [current, setCurrent] = useState("");
+  const [next, setNext] = useState("");
+  const [confirm, setConfirm] = useState("");
+  const [code, setCode] = useState("");
+  const [msg, setMsg] = useState("");
+  if (!user || user.mode !== "api" || !SINAL_API_URL) return null;
+  const mfa = Boolean(user.mfaEnabled);
+  async function submit() {
+    if (next.length < 12) { setMsg("A nova senha precisa ter pelo menos 12 caracteres. Uma frase longa funciona bem."); return; }
+    if (next !== confirm) { setMsg("A confirmação não bate com a nova senha."); return; }
+    const r = await fetch(`${SINAL_API_URL}/auth/password`, { method: "POST", credentials: "include", headers: { "content-type": "application/json" }, body: JSON.stringify({ currentPassword: current, newPassword: next, code }) }).catch(() => null);
+    const data = r ? await r.json().catch(() => ({})) : {};
+    if (r?.ok) { setCurrent(""); setNext(""); setConfirm(""); setCode(""); setMsg("Senha trocada. As outras sessões foram encerradas; esta continua aberta."); return; }
+    const errors: Record<string, string> = {
+      password_too_short: "A nova senha precisa ter pelo menos 12 caracteres.",
+      password_too_common: "Essa senha é comum demais. Escolha outra.",
+      password_contains_email: "A nova senha não pode conter seu e-mail.",
+      password_contains_name: "A nova senha não pode conter seu nome.",
+      password_same_as_current: "A nova senha precisa ser diferente da atual.",
+      login_locked: "Muitas tentativas. Aguarde alguns minutos e tente de novo.",
+    };
+    setMsg(errors[data.error] || (mfa ? "Confira a senha atual e o código do autenticador." : "Confira a senha atual."));
+  }
+  return (
+    <Panel title="Trocar minha senha" subtitle="Mínimo de 12 caracteres. Ao trocar, as outras sessões são encerradas.">
+      <div className="grid gap-3 text-sm">
+        <div className="flex flex-wrap gap-2">
+          <Input aria-label="Senha atual" type="password" autoComplete="current-password" value={current} onChange={(e) => setCurrent(e.target.value)} placeholder="Senha atual" className="max-w-52" />
+          <Input aria-label="Nova senha" type="password" autoComplete="new-password" value={next} onChange={(e) => setNext(e.target.value)} placeholder="Nova senha (12+)" className="max-w-52" />
+          <Input aria-label="Confirmar nova senha" type="password" autoComplete="new-password" value={confirm} onChange={(e) => setConfirm(e.target.value)} placeholder="Confirmar nova senha" className="max-w-52" />
+          {mfa && <Input aria-label="Código do autenticador" inputMode="numeric" autoComplete="one-time-code" value={code} onChange={(e) => setCode(e.target.value)} placeholder="Código de 6 dígitos" className="max-w-52" />}
+          <Button type="button" className="w-fit" onClick={() => void submit()}>Trocar senha</Button>
+        </div>
+        {msg && <p role="status" className="rounded-lg bg-primary/10 p-3">{msg}</p>}
+      </div>
+    </Panel>
+  );
+}
+
 export function AccountsManager() {
   const { user } = useAuth();
   const [localAccounts, setLocalAccounts] = useState<CorporateUser[]>([]);
@@ -154,14 +195,14 @@ export function AccountsManager() {
   if (!user) return null;
   if (!canManageAccounts(user)) {
     return (
-      <div className="mx-auto max-w-xl p-6">
-        <div className="rounded-2xl border bg-card p-6 text-center">
-          <h1 className="text-xl font-semibold">Sem acesso à gestão de contas</h1>
-          <p className="mt-2 text-sm text-muted-foreground">
-            Só administrador ou coadministrador da {user.holdingName} cria contas. Seu acesso:{" "}
-            {permissionLabel(user)}.
-          </p>
-        </div>
+      <div className="mx-auto max-w-[1200px] space-y-6 p-4 md:p-6">
+        <PageHeader
+          eyebrow={`${user.holdingName} · Minha conta`}
+          title="Segurança da minha conta"
+          description={`Só administrador ou coadministrador cria contas da holding. Seu acesso: ${permissionLabel(user)}. Aqui você cuida da sua senha e da verificação em duas etapas.`}
+        />
+        <PasswordPanel />
+        <MfaPanel />
       </div>
     );
   }
@@ -294,6 +335,7 @@ export function AccountsManager() {
         }
       />
 
+      <PasswordPanel />
       <MfaPanel />
       {user.mode === "api" && !apiAccounts && (
         <p role="status" className="rounded-lg border bg-card p-4 text-sm">

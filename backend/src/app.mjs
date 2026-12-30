@@ -75,7 +75,7 @@ import {
   verifyWebhookSubscription,
   whatsappStatus,
 } from "./whatsapp.mjs";
-import { authenticateCorporateUser, buildCorporateAccount, canManageAccounts, canViewChannel, clearSessionCookie, cookieValue, createSessionToken, dedupeCorporateUsers, isOwnerEmail, normalizeCorporateUser, publicUser, sessionCookie, validateAccountInput, validatePassword, verifySessionToken } from "./users.mjs";
+import { authenticateCorporateUser, buildCorporateAccount, canManageAccounts, canViewChannel, clearSessionCookie, cookieValue, createSessionToken, dedupeCorporateUsers, hashPassword, isOwnerEmail, normalizeCorporateUser, publicUser, sessionCookie, validateAccountInput, validatePassword, verifySessionToken } from "./users.mjs";
 
 const MAX_BODY_BYTES = 16_384;
 const STATE_TTL_MS = 10 * 60_000;
@@ -445,6 +445,39 @@ export function createHandler({ config, store, fetchImpl = fetch }) {
         else if (store.saveAccounts) await store.saveAccounts((store.loadAccounts ? await store.loadAccounts() : []).filter((u) => u.id !== user.id && !(isOwnerEmail(user.email) && isOwnerEmail(u.email))));
         log("warn", "conta excluida pelo proprio usuario", { user: user.id });
         return send(req, res, 200, { ok: true, deleted: true }, { "set-cookie": clearSessionCookie });
+      }
+
+      // Troca da própria senha: sessão + senha atual (+ código MFA quando
+      // ativo). Nova senha passa pela mesma política da criação, não pode
+      // repetir a atual, tentativas erradas contam no bloqueio compartilhado
+      // e as outras sessões morrem (sessionVersion sobe); esta continua.
+      if (req.method === "POST" && path === "/auth/password") {
+        const user = await sessionUser(req);
+        if (!user) return fail(req, res, 401, "unauthorized");
+        const body = await readBody(req).catch(() => null);
+        const passwordError = validatePassword(body?.newPassword, { email: user.email, name: user.name });
+        if (passwordError) return fail(req, res, 400, passwordError);
+        if (String(body?.newPassword || "") === String(body?.currentPassword || "")) return fail(req, res, 400, "password_same_as_current");
+        const guard = await sharedGuardCheck(user.email, ip);
+        if (!guard.ok) return send(req, res, 429, { ok: false, error: "login_locked", retryAfterSeconds: guard.retryAfterSeconds }, { "retry-after": String(guard.retryAfterSeconds) });
+        const passwordOk = authenticateCorporateUser(await allCorporateUsers(), user.email, body?.currentPassword || "")?.id === user.id;
+        let consumed = {};
+        let codeOk = true;
+        if (passwordOk && user.mfaEnabled === true) {
+          const mfa = await verifyCurrentMfa(user, body?.code);
+          codeOk = mfa.ok;
+          if (mfa.ok) { const { ok: _ok, recovery: _recovery, ...rest } = mfa; consumed = rest; }
+        }
+        if (!passwordOk || !codeOk) {
+          const after = await sharedGuardFailure(user.email, ip);
+          if (!after.ok) return send(req, res, 429, { ok: false, error: "login_locked", retryAfterSeconds: after.retryAfterSeconds }, { "retry-after": String(after.retryAfterSeconds) });
+          return fail(req, res, 401, "password_change_invalid");
+        }
+        const next = { ...user, ...consumed, passwordHash: hashPassword(body.newPassword), passwordChangedAt: new Date().toISOString(), sessionVersion: (user.sessionVersion || 1) + 1 };
+        await saveStoredAccount(next);
+        await sharedGuardSuccess(user.email, ip);
+        log("info", "senha trocada pelo proprio usuario", { user: user.id });
+        return send(req, res, 200, { ok: true, user: publicUser(next) }, { "set-cookie": sessionCookie(createSessionToken(next, config.sessionSecret)) });
       }
 
       // MFA por autenticador (grátis): iniciar/trocar exige sessão + senha

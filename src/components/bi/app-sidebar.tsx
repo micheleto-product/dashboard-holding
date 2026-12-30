@@ -140,7 +140,7 @@ export function AppSidebar() {
     .map((g) => ({
       ...g,
       items: g.items.filter((item) => {
-        if (item.target.kind === "accounts") return canManageAccounts(user);
+        if (item.target.kind === "accounts") return true; // todos cuidam da própria senha/MFA; gestão segue restrita na tela
         if (item.target.kind === "assistant") return canUseAssistant(user);
         if (item.target.kind === "growth" && item.target.view === "relatorios")
           return canUseReports(user);
