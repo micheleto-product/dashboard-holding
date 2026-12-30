@@ -22,6 +22,14 @@ inventado. Segurança desde a primeira linha, não remendo depois.
   limite de histórico limitado, corpo máximo de 16 KB, rotas fixas (sem
   caminho montado com entrada do usuário).
 - **Rate limit**: 60 req/min por IP+rota; 10 req/min nas rotas de auth.
+- **Bloqueio de força bruta**: 5 falhas de login por conta+IP travam por
+  15 min (teto de 20 por conta contra ataque distribuído), sem revelar se
+  a conta existe; sucesso limpa o par conta+IP. Contador em memória por
+  instância: fechamento completo pede contador compartilhado no KV.
+- **Revogação de sessão**: cada conta tem versão de sessão; desativar ou
+  revogar sobe a versão e cookie antigo morre na hora, mesmo assinado.
+- **Política de senha**: 12+ caracteres, fora de lista de senhas comuns e
+  sem repetir nome ou e-mail da conta; frase longa é bem-vinda.
 - **Headers de segurança**: CSP fechada, `X-Frame-Options: DENY`,
   `nosniff`, HSTS, `Referrer-Policy: no-referrer`, `Cache-Control: no-store`.
 - **CORS restrito**: só a origem exata do front (`FRONTEND_ORIGIN`).

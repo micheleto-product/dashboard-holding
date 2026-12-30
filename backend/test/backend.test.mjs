@@ -243,12 +243,12 @@ test("contas da holding: admin cria produção/exportação, coadmin não cria a
     const exporter = await post("/api/accounts", { name: "Bia Exporta", email: "bia@empresa.com", password: "senha-exporta-1234", role: "channel-manager", accessLevel: "exporter", brands: ["sinal"], channels: ["midias"] }, adminCookie);
     assert.equal(exporter.status, 201);
 
-    const coAdmin = await post("/api/accounts", { name: "Diretor", email: "diretor@empresa.com", password: "senha-diretor-1234", role: "marketing-director", accessLevel: "co-admin", brands: ["*"], channels: ["*"] }, adminCookie);
+    const coAdmin = await post("/api/accounts", { name: "Diretor", email: "diretor@empresa.com", password: "frase-forte-do-time-42", role: "marketing-director", accessLevel: "co-admin", brands: ["*"], channels: ["*"] }, adminCookie);
     assert.equal(coAdmin.status, 201);
-    const coLogin = await post("/auth/login", { email: "diretor@empresa.com", password: "senha-diretor-1234" });
+    const coLogin = await post("/auth/login", { email: "diretor@empresa.com", password: "frase-forte-do-time-42" });
     assert.equal(coLogin.status, 200);
     const coCookie = coLogin.headers.get("set-cookie").split(";")[0];
-    const forbidden = await post("/api/accounts", { name: "Novo Admin", email: "novo@empresa.com", password: "senha-novo-admin-12", role: "ceo", accessLevel: "admin", brands: ["*"], channels: ["*"] }, coCookie);
+    const forbidden = await post("/api/accounts", { name: "Novo Admin", email: "novo@empresa.com", password: "frase-forte-de-entrada-7", role: "ceo", accessLevel: "admin", brands: ["*"], channels: ["*"] }, coCookie);
     assert.equal(forbidden.status, 403);
     const viewerByCo = await post("/api/accounts", { name: "Vê Email", email: "ve@empresa.com", password: "senha-visualiza-12", role: "channel-coordinator", accessLevel: "viewer", brands: ["sinal"], channels: ["email"] }, coCookie);
     assert.equal(viewerByCo.status, 201);
@@ -543,4 +543,38 @@ test("fetch externo leva timeout para não travar sync nem KV", async () => {
   });
   assert.deepEqual(await kv.loadAccounts(), []);
   assert.ok(kvSignal instanceof AbortSignal);
+});
+
+test("login guard bloqueia força bruta por conta+IP e sucesso limpa", async () => {
+  const { LoginGuard } = await import("../src/security.mjs");
+  const guard = new LoginGuard({ pairLimit: 3, accountLimit: 5, lockMs: 60_000 });
+  const t = 1_000_000;
+  assert.equal(guard.check("a@empresa.com", "1.2.3.4", t).ok, true);
+  guard.recordFailure("a@empresa.com", "1.2.3.4", t);
+  guard.recordFailure("A@empresa.com", "1.2.3.4", t);
+  const locked = guard.recordFailure("a@empresa.com", "1.2.3.4", t);
+  assert.equal(locked.ok, false);
+  assert.ok(locked.retryAfterSeconds > 0);
+  // Outro IP da mesma conta ainda entra (sem DoS fácil contra o dono),
+  // até o teto por conta fechar ataque distribuído.
+  assert.equal(guard.check("a@empresa.com", "5.6.7.8", t).ok, true);
+  guard.recordFailure("a@empresa.com", "5.6.7.8", t);
+  guard.recordFailure("a@empresa.com", "9.9.9.9", t);
+  assert.equal(guard.check("a@empresa.com", "5.6.7.8", t).ok, false);
+  assert.equal(guard.check("a@empresa.com", "1.2.3.4", t + 61_000).ok, true);
+});
+
+test("sessão revogada por versão morre mesmo assinada e válida", async () => {
+  const { createSessionToken, verifySessionToken, validatePassword } = await import("../src/users.mjs");
+  const secret = "segredo-de-teste-com-mais-de-32-caracteres";
+  const user = normalizeCorporateUser({ id: "u1", name: "Ana", email: "ana@empresa.com", role: "ceo", sessionVersion: 2 });
+  const token = createSessionToken(user, secret);
+  assert.equal(verifySessionToken(token, secret, [user])?.id, "u1");
+  const revoked = { ...user, sessionVersion: 3 };
+  assert.equal(verifySessionToken(token, secret, [revoked]), null);
+  assert.equal(validatePassword("curta", {}), "password_too_short");
+  assert.equal(validatePassword("123456789012", {}), "password_too_common");
+  assert.equal(validatePassword("ana@empresa.com-2026", { email: "ana@empresa.com" }), null);
+  assert.equal(validatePassword("diretor-silva-frase-longa", { email: "diretor@empresa.com" }), "password_contains_email");
+  assert.equal(validatePassword("frase longa que so eu sei 2026", { email: "ana@empresa.com", name: "Ana Silva" }), null);
 });

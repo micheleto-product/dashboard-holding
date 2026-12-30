@@ -6,6 +6,7 @@ import {
   fetchUserInfo,
 } from "./linkedin.mjs";
 import {
+  LoginGuard,
   RateLimiter,
   SECURITY_HEADERS,
   authenticate,
@@ -34,7 +35,7 @@ import {
   verifyWebhookSubscription,
   whatsappStatus,
 } from "./whatsapp.mjs";
-import { authenticateCorporateUser, buildCorporateAccount, canManageAccounts, clearSessionCookie, cookieValue, createSessionToken, dedupeCorporateUsers, isOwnerEmail, normalizeCorporateUser, publicUser, sessionCookie, validateAccountInput, verifySessionToken } from "./users.mjs";
+import { authenticateCorporateUser, buildCorporateAccount, canManageAccounts, clearSessionCookie, cookieValue, createSessionToken, dedupeCorporateUsers, isOwnerEmail, normalizeCorporateUser, publicUser, sessionCookie, validateAccountInput, validatePassword, verifySessionToken } from "./users.mjs";
 
 const MAX_BODY_BYTES = 16_384;
 const STATE_TTL_MS = 10 * 60_000;
@@ -54,6 +55,7 @@ export function canonicalPath(path) {
 export function createHandler({ config, store, fetchImpl = fetch }) {
   const limiter = new RateLimiter({ limit: 60, windowMs: 60_000 });
   const authLimiter = new RateLimiter({ limit: 10, windowMs: 60_000 });
+  const loginGuard = new LoginGuard();
   let syncInFlight = null;
   // Segredo do state OAuth: reusa segredos do ambiente, nunca valor no código.
   const stateSecret = config.sessionSecret || config.adminApiKey; // nunca reusar chave de criptografia de token
@@ -224,8 +226,19 @@ export function createHandler({ config, store, fetchImpl = fetch }) {
         if (!(await allCorporateUsers()).length) return fail(req, res, 409, "owner_account_required");
         const body = await readBody(req).catch(() => null);
         if (!body?.email || !body?.password) return fail(req, res, 400, "email_password_required");
+        const guard = loginGuard.check(body.email, ip);
+        if (!guard.ok) {
+          log("warn", "login corporativo bloqueado por tentativas", { ip });
+          return send(req, res, 429, { ok: false, error: "login_locked", retryAfterSeconds: guard.retryAfterSeconds }, { "retry-after": String(guard.retryAfterSeconds) });
+        }
         const user = authenticateCorporateUser(await allCorporateUsers(), body.email, body.password);
-        if (!user) { log("warn", "login corporativo recusado", { ip }); return fail(req, res, 401, "invalid_credentials"); }
+        if (!user) {
+          const after = loginGuard.recordFailure(body.email, ip);
+          log("warn", "login corporativo recusado", { ip });
+          if (!after.ok) return send(req, res, 429, { ok: false, error: "login_locked", retryAfterSeconds: after.retryAfterSeconds }, { "retry-after": String(after.retryAfterSeconds) });
+          return fail(req, res, 401, "invalid_credentials");
+        }
+        loginGuard.recordSuccess(body.email, ip);
         const token = createSessionToken(user, config.sessionSecret);
         log("info", "login corporativo", { user: user.id, role: user.role });
         return send(req, res, 200, { ok: true, user: publicUser(user) }, { "set-cookie": sessionCookie(token) });
@@ -245,7 +258,8 @@ export function createHandler({ config, store, fetchImpl = fetch }) {
       if (req.method === "POST" && path === "/auth/holding") {
         if (!config.sessionSecret) return fail(req, res, 503, "login_not_configured");
         const body = await readBody(req).catch(() => null);
-        if (!body || String(body.password || "").length < 12) return fail(req, res, 400, "password_too_short");
+        const passwordError = validatePassword(body?.password, { email: body?.email, name: body?.name });
+        if (passwordError) return fail(req, res, 400, passwordError);
         const existing = await allCorporateUsers();
         const apiAuth = authenticate(req, config);
         if (existing.length && apiAuth?.role !== "admin") return fail(req, res, 409, "holding_already_exists");
@@ -281,7 +295,8 @@ export function createHandler({ config, store, fetchImpl = fetch }) {
         if (!actor) return fail(req, res, 401, "unauthorized");
         if (!canManageAccounts(actor)) return fail(req, res, 403, "forbidden");
         const body = await readBody(req).catch(() => null);
-        if (!body || String(body.password || "").length < 12) return fail(req, res, 400, "password_too_short");
+        const passwordError = validatePassword(body?.password, { email: body?.email, name: body?.name });
+        if (passwordError) return fail(req, res, 400, passwordError);
         const invalid = validateAccountInput(body, { actor, existing: await allCorporateUsers(), knownBrands: KNOWN_BRANDS });
         if (invalid) return fail(req, res, invalid === "forbidden_access_level" ? 403 : 400, invalid);
         const account = await saveStoredAccount(buildCorporateAccount(body, { actor }));
@@ -300,6 +315,9 @@ export function createHandler({ config, store, fetchImpl = fetch }) {
         if (!body) return fail(req, res, 400, "invalid_body");
         const next = normalizeCorporateUser({ ...target, ...("active" in body ? { active: body.active !== false } : {}), ...(body.accessLevel ? { accessLevel: body.accessLevel } : {}), ...(Array.isArray(body.brands) ? { brands: body.brands } : {}), ...(Array.isArray(body.channels) ? { channels: body.channels } : {}) });
         if (next.id === actor.id && (next.active === false || next.accessLevel !== actor.accessLevel)) return fail(req, res, 400, "cannot_change_self_access");
+        // Revogar sessões (ou desativar) sobe a versão: cookie antigo morre
+        // na hora, mesmo assinado e dentro da validade.
+        if (body.revokeSessions === true || next.active === false) next.sessionVersion = (target.sessionVersion || 1) + 1;
         const invalid = validateAccountInput({ ...next, email: next.email }, { actor, existing: (await allCorporateUsers()).filter((u) => u.id !== next.id), knownBrands: KNOWN_BRANDS, allowOwnerEmail: isOwnerEmail(target.email) });
         if (invalid) return fail(req, res, invalid === "forbidden_access_level" ? 403 : 400, invalid);
         const adminsLeft = (await allCorporateUsers()).filter((u) => u.holdingId === actor.holdingId && u.id !== next.id && u.accessLevel === "admin" && u.active !== false).length + (next.accessLevel === "admin" && next.active !== false ? 1 : 0);

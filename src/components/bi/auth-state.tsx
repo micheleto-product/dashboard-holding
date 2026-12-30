@@ -137,6 +137,10 @@ function LoginScreen({ onLogin }: { onLogin: (u: CorporateUser) => void }) {
         setTab("criar");
         throw new Error("owner_required");
       }
+      if (res.status === 429 || data.error === "login_locked") {
+        const minutes = Math.max(1, Math.ceil(Number(data.retryAfterSeconds || 900) / 60));
+        throw new Error(`login_locked:${minutes}`);
+      }
       if (res.status === 503) throw new Error("not_configured");
       if (!res.ok || !data.user) throw new Error("invalid");
       onLogin(normalizeUser({ ...data.user, mode: "api" }));
@@ -146,7 +150,9 @@ function LoginScreen({ onLogin }: { onLogin: (u: CorporateUser) => void }) {
           ? "Login real ativo. Falta só criar a conta única do Dono com micheleto.ux@outlook.com e senha de 12+ caracteres."
           : err instanceof Error && err.message === "not_configured"
             ? "Login real ainda não configurado no servidor. Confira as variáveis seguras na Vercel."
-            : "E-mail ou senha inválidos. Confira e tente de novo.",
+            : err instanceof Error && err.message.startsWith("login_locked:")
+              ? `Muitas tentativas. Por segurança, aguarde ${err.message.split(":")[1]} min e tente de novo. Se não foi você, avise o administrador da sua empresa.`
+              : "E-mail ou senha inválidos. Confira e tente de novo.",
       );
     } finally {
       setLoading(false);
@@ -184,6 +190,8 @@ function LoginScreen({ onLogin }: { onLogin: (u: CorporateUser) => void }) {
         setError(
           err instanceof Error && err.message === "bootstrap_key_required"
             ? "Criação do Dono fechada: informe a chave de criação configurada no servidor. Ela não fica guardada no navegador."
+            : err instanceof Error && err.message.startsWith("password_")
+              ? "Escolha uma senha mais forte: 12+ caracteres, diferente do seu nome e do seu e-mail, sem senha comum. Uma frase que só você sabe funciona bem."
             : "Não foi possível criar a conta da holding. Se já existe administrador, entre e crie as outras contas dentro do Sinal.",
         );
       } finally {

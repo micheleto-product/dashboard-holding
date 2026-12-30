@@ -117,3 +117,53 @@ export function verifySignedState(state, secret, now = Date.now()) {
   const expected = createHmac("sha256", secret).update(`${exp}.${nonce}`).digest("base64url");
   return safeEqual(sig, expected);
 }
+
+/**
+ * Bloqueio progressivo de login por conta+IP (e teto por conta contra
+ * ataque distribuído). Falha não revela se a conta existe: a chave usa o
+ * e-mail normalizado informado, exista ou não. Sucesso limpa o par conta+IP.
+ * Memória limitada; entre instâncias serverless o rate limit por IP e o
+ * hash scrypt seguem como camadas, e o fechamento completo pede contador
+ * no KV (registrado no roadmap, sem fingir que já existe).
+ */
+export class LoginGuard {
+  constructor({ pairLimit = 5, accountLimit = 20, lockMs = 15 * 60_000, windowMs = 15 * 60_000, maxKeys = 10_000 } = {}) {
+    this.pairLimit = pairLimit; this.accountLimit = accountLimit;
+    this.lockMs = lockMs; this.windowMs = windowMs; this.maxKeys = maxKeys;
+    this.entries = new Map();
+  }
+  #entry(key, now) {
+    let e = this.entries.get(key);
+    if (!e || (now - e.start >= this.windowMs && e.lockedUntil <= now)) {
+      if (!e && this.entries.size >= this.maxKeys) {
+        for (const [k, v] of this.entries) if (v.lockedUntil <= now && now - v.start >= this.windowMs) this.entries.delete(k);
+        if (this.entries.size >= this.maxKeys) this.entries.delete(this.entries.keys().next().value);
+      }
+      e = { start: now, failures: 0, lockedUntil: 0 };
+      this.entries.set(key, e);
+    }
+    return e;
+  }
+  check(email, ip, now = Date.now()) {
+    const key = String(email || "").trim().toLowerCase();
+    const pair = this.entries.get(`pair:${key}:${ip}`);
+    const account = this.entries.get(`account:${key}`);
+    const lockedUntil = Math.max(pair?.lockedUntil || 0, account?.lockedUntil || 0);
+    return lockedUntil > now
+      ? { ok: false, retryAfterSeconds: Math.ceil((lockedUntil - now) / 1000) }
+      : { ok: true, retryAfterSeconds: 0 };
+  }
+  recordFailure(email, ip, now = Date.now()) {
+    const key = String(email || "").trim().toLowerCase();
+    const pair = this.#entry(`pair:${key}:${ip}`, now);
+    const account = this.#entry(`account:${key}`, now);
+    pair.failures += 1; account.failures += 1;
+    if (pair.failures >= this.pairLimit) pair.lockedUntil = now + this.lockMs;
+    if (account.failures >= this.accountLimit) account.lockedUntil = now + this.lockMs;
+    return this.check(email, ip, now);
+  }
+  recordSuccess(email, ip) {
+    const key = String(email || "").trim().toLowerCase();
+    this.entries.delete(`pair:${key}:${ip}`);
+  }
+}

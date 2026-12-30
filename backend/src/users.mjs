@@ -25,6 +25,28 @@ export function verifyPassword(password, stored) {
   } catch { return false; }
 }
 
+const COMMON_PASSWORDS = new Set([
+  "123456789012","123456789123","senha123456","password1234","qwerty123456",
+  "123123123123","111111111111","000000000000","abc123456789","mudar123456",
+  "sinal1234567","micheleto123","empresa12345","admin1234567","letmein12345",
+]);
+/** Política de senha: 12+ caracteres, fora da lista comum, sem repetir o
+ * e-mail/nome da conta e sem sequência de um caractere só. Retorna código
+ * de erro ou null. Não exige símbolo: frase longa continua bem-vinda. */
+export function validatePassword(password, { email = "", name = "" } = {}) {
+  const value = String(password || "");
+  if (value.length < 12) return "password_too_short";
+  if (value.length > 256) return "password_too_long";
+  const lower = value.toLowerCase();
+  if (COMMON_PASSWORDS.has(lower)) return "password_too_common";
+  if (/^(.)\1+$/.test(value)) return "password_too_common";
+  const local = String(email).split("@")[0].toLowerCase();
+  if (local.length >= 4 && lower.includes(local)) return "password_contains_email";
+  const firstName = String(name).trim().toLowerCase().split(/\s+/)[0];
+  if (firstName && firstName.length >= 5 && lower.includes(firstName)) return "password_contains_name";
+  return null;
+}
+
 export const ACCESS_LEVELS = {
   admin: "Administrador", "co-admin": "Coadministrador", exporter: "Exportação",
   viewer: "Visualizador", production: "Produção · só ver números",
@@ -55,6 +77,7 @@ export function normalizeCorporateUser(u) {
     holdingName: owner ? "Micheleto Company" : String(u.holdingName || "Micheleto Company"),
     accessLevel: owner ? "admin" : ACCESS_LEVELS[u.accessLevel] ? u.accessLevel : defaultAccessLevel(role),
     active: u.active !== false,
+    sessionVersion: Number.isSafeInteger(u.sessionVersion) && u.sessionVersion > 0 ? u.sessionVersion : 1,
     // Fail-closed: sem escopo explícito, só visão total (dono/CEO/diretor/C-Level)
     // recebe "*"; gestor de canal sem canais não enxerga nada.
     brands: owner ? ["*"] : Array.isArray(u.brands) && u.brands.length ? u.brands.map(String) : FULL_ACCESS_ROLES.includes(role) ? ["*"] : [],
@@ -115,7 +138,7 @@ const DUMMY_HASH = hashPassword(randomBytes(24).toString("base64url"));
 
 const b64 = (obj) => Buffer.from(JSON.stringify(obj)).toString("base64url");
 export function createSessionToken(user, secret, ttlMs = 8 * 60 * 60 * 1000, now = Date.now()) {
-  const payload = b64({ sub: user.id, role: user.role, exp: now + ttlMs });
+  const payload = b64({ sub: user.id, role: user.role, sv: normalizeCorporateUser(user).sessionVersion, iat: now, exp: now + ttlMs });
   const sig = createHmac("sha256", secret).update(payload).digest("base64url");
   return `${payload}.${sig}`;
 }
@@ -129,7 +152,11 @@ export function verifySessionToken(token, secret, users, now = Date.now()) {
     const data = JSON.parse(Buffer.from(payload, "base64url").toString("utf8"));
     if (data.exp <= now) return null;
     const user = dedupeCorporateUsers(users).find((u) => u.id === data.sub);
-    return user && user.active !== false ? user : null;
+    // Revogação: subir sessionVersion da conta invalida toda sessão antiga
+    // na hora, mesmo com assinatura e validade corretas. Token sem sv
+    // (formato anterior) só vale para conta ainda na versão 1.
+    const tokenVersion = Number.isSafeInteger(data.sv) ? data.sv : 1;
+    return user && user.active !== false && tokenVersion === user.sessionVersion ? user : null;
   } catch { return null; }
 }
 export function sessionCookie(token, maxAgeSeconds = 8 * 60 * 60) {
