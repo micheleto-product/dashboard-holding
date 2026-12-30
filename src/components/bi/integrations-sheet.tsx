@@ -33,6 +33,7 @@ import {
 import { LinkedInConnect } from "./linkedin-connect";
 import { GoogleConnect } from "./google-connect";
 import { MetaConnect } from "./meta-connect";
+import { TikTokConnect } from "./tiktok-connect";
 import { useAppState } from "./app-state";
 import { BRANDS } from "@/lib/bi/brands";
 
@@ -96,6 +97,19 @@ export function IntegrationsSheet({ trigger }: { trigger: ReactNode }) {
                 <li key={connector.id}>
                   <MetaConnect
                     service={connector.id as MetaServiceId}
+                    name={connector.name}
+                    info={connector.info}
+                    icon={Icon}
+                    expanded={expanded}
+                    onToggle={toggle}
+                  />
+                </li>
+              );
+            }
+            if (connector.id === "tiktok") {
+              return (
+                <li key={connector.id}>
+                  <TikTokConnect
                     name={connector.name}
                     info={connector.info}
                     icon={Icon}

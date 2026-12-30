@@ -16,6 +16,11 @@ import {
   metaMetricRows,
   metaStatusLabel,
   parseMetaSnapshot,
+  TIKTOK_API_PATHS,
+  isTikTokAuthorizeUrl,
+  parseTikTokSnapshot,
+  tiktokMetricRows,
+  tiktokStatusLabel,
 } from "@/lib/bi/one-touch-connectors";
 
 describe("lista de integrações sucinta", () => {
@@ -40,7 +45,7 @@ describe("lista de integrações sucinta", () => {
     }
   });
 
-  it("LinkedIn, Google e Meta gratuitos ao vivo; demais em preparação, sem fingir conexão", () => {
+  it("LinkedIn, Google, Meta e TikTok gratuitos ao vivo; demais em preparação, sem fingir conexão", () => {
     const live = ONE_TOUCH_CONNECTORS.filter((c) => c.state === "live").map((c) => c.id);
     expect(live).toEqual([
       "linkedin",
@@ -51,6 +56,7 @@ describe("lista de integrações sucinta", () => {
       "search-console",
       "google-ads",
       "youtube",
+      "tiktok",
     ]);
     for (const c of ONE_TOUCH_CONNECTORS.filter((c) => !live.includes(c.id))) {
       expect(c.state).toBe("prepared");
@@ -235,5 +241,52 @@ describe("Meta gratuita em um toque", () => {
       { label: "Seguidores", value: 80 },
       { label: "Publicações", value: 12 },
     ]);
+  });
+});
+
+describe("TikTok gratuito em um toque", () => {
+  it("caminhos não repetem /api e só aceita a tela oficial do TikTok", () => {
+    for (const path of Object.values(TIKTOK_API_PATHS)) {
+      expect(`/api${path}`).not.toContain("/api/api");
+    }
+    expect(
+      isTikTokAuthorizeUrl(
+        "https://www.tiktok.com/v2/auth/authorize/?client_key=abc&scope=user.info.basic&response_type=code&state=xyz",
+      ),
+    ).toBe(true);
+    expect(
+      isTikTokAuthorizeUrl(
+        "https://tiktok.com.evil.example/v2/auth/authorize/?client_key=abc&response_type=code&state=xyz",
+      ),
+    ).toBe(false);
+    expect(
+      isTikTokAuthorizeUrl(
+        "https://www.tiktok.com/v2/auth/authorize/?response_type=code&state=xyz",
+      ),
+    ).toBe(false);
+    expect(isTikTokAuthorizeUrl(null)).toBe(false);
+  });
+
+  it("estado honesto e número só real, zero explícito fica zero", () => {
+    const base = { configured: true, connected: true, accountName: "Sinal" };
+    expect(tiktokStatusLabel(null).label).toBe("Verificando");
+    expect(tiktokStatusLabel({ ...base, configured: false, connected: false }).label).toBe(
+      "Ativação pendente",
+    );
+    expect(tiktokStatusLabel({ ...base, connected: false }).label).toBe("Não conectado");
+    expect(tiktokStatusLabel(base)).toEqual({ label: "Conectado", tone: "success" });
+    const snap = parseTikTokSnapshot({
+      fetchedAt: "2026-12-30T01:00:00.000Z",
+      period: "Perfil na leitura e soma dos últimos vídeos lidos",
+      accountName: "Sinal",
+      metrics: { tiktok: { followers: 0, following: null, recentViews: 100, videosRead: 2 } },
+    });
+    expect(tiktokMetricRows(snap)).toEqual([
+      { label: "Seguidores", value: 0 },
+      { label: "Vídeos lidos nesta leitura", value: 2 },
+      { label: "Visualizações nos vídeos lidos", value: 100 },
+    ]);
+    expect(parseTikTokSnapshot(null)).toBeNull();
+    expect(tiktokMetricRows(null)).toEqual([]);
   });
 });

@@ -30,7 +30,7 @@ export const ONE_TOUCH_CONNECTORS: OneTouchConnector[] = [
   },
   { id: "google-ads", name: "Google Ads", info: "Campanhas de busca", state: "live" },
   { id: "youtube", name: "YouTube", info: "Vídeos e audiência", state: "live" },
-  { id: "tiktok", name: "TikTok", info: "Vídeos e engajamento", state: "prepared" },
+  { id: "tiktok", name: "TikTok", info: "Vídeos e engajamento", state: "live" },
   { id: "whatsapp", name: "WhatsApp Business", info: "Resumo e atendimento", state: "prepared" },
   { id: "crm", name: "CRM", info: "Funil e receita", state: "prepared" },
 ];
@@ -434,5 +434,112 @@ export function metaStatusLabel(
   if (!status.connected) return { label: "Não conectado", tone: "neutral" };
   if (!metaSelectionLabel(service, status.selection))
     return { label: "Escolher conta", tone: "warning" };
+  return { label: "Conectado", tone: "success" };
+}
+
+/**
+ * TikTok gratuito em um toque: Login Kit oficial somente leitura, por
+ * empresa. Sem escolha de conta: vale a conta que autorizou no TikTok.
+ * Leitura frequente com fonte e hora, nunca "tempo real" fingido. A soma
+ * de vídeos vale só para os últimos vídeos lidos, não é total da conta.
+ */
+export const TIKTOK_API_PATHS = {
+  status: "/tiktok/status",
+  start: "/auth/tiktok/start",
+  sync: "/sync/tiktok",
+  disconnect: "/disconnect/tiktok",
+  metrics: "/metrics/tiktok",
+} as const;
+
+/** Só aceita mandar a pessoa para a tela oficial do TikTok. */
+export function isTikTokAuthorizeUrl(value: unknown): value is string {
+  if (typeof value !== "string") return false;
+  try {
+    const url = new URL(value);
+    return (
+      url.protocol === "https:" &&
+      url.hostname === "www.tiktok.com" &&
+      url.pathname === "/v2/auth/authorize/" &&
+      url.searchParams.get("response_type") === "code" &&
+      Boolean(url.searchParams.get("client_key")) &&
+      Boolean(url.searchParams.get("state"))
+    );
+  } catch {
+    return false;
+  }
+}
+
+export type TikTokConnectionStatus = {
+  configured: boolean;
+  connected: boolean;
+  accountName: string | null;
+  connectedAt?: string | null;
+  tokenExpiresAt?: string | null;
+  unknown?: boolean;
+};
+
+export type TikTokSnapshot = {
+  fetchedAt: string;
+  period: string;
+  accountName: string | null;
+  metrics: Record<string, number | null>;
+};
+
+export function parseTikTokSnapshot(value: unknown): TikTokSnapshot | null {
+  if (!value || typeof value !== "object") return null;
+  const snap = value as Record<string, unknown>;
+  if (typeof snap["fetchedAt"] !== "string" || Number.isNaN(Date.parse(snap["fetchedAt"])))
+    return null;
+  const raw = ((snap["metrics"] as Record<string, unknown> | null)?.["tiktok"] || {}) as Record<
+    string,
+    unknown
+  >;
+  return {
+    fetchedAt: snap["fetchedAt"],
+    period:
+      typeof snap["period"] === "string"
+        ? snap["period"]
+        : "Perfil na leitura e soma dos últimos vídeos lidos",
+    accountName: typeof snap["accountName"] === "string" ? snap["accountName"] : null,
+    metrics: Object.fromEntries(
+      Object.entries(raw).map(([k, v]) => [
+        k,
+        typeof v === "number" && Number.isFinite(v) ? v : null,
+      ]),
+    ),
+  };
+}
+
+const TIKTOK_METRIC_LABELS: [string, string][] = [
+  ["followers", "Seguidores"],
+  ["following", "Seguindo"],
+  ["likes", "Curtidas no perfil"],
+  ["videos", "Vídeos no perfil"],
+  ["videosRead", "Vídeos lidos nesta leitura"],
+  ["recentViews", "Visualizações nos vídeos lidos"],
+  ["recentLikes", "Curtidas nos vídeos lidos"],
+  ["recentComments", "Comentários nos vídeos lidos"],
+  ["recentShares", "Compartilhamentos nos vídeos lidos"],
+];
+
+/** Só número real presente; ausência fica de fora, nunca zero. */
+export function tiktokMetricRows(
+  snapshot: TikTokSnapshot | null,
+): { label: string; value: number }[] {
+  if (!snapshot) return [];
+  return TIKTOK_METRIC_LABELS.flatMap(([key, label]) => {
+    const value = snapshot.metrics[key];
+    return typeof value === "number" ? [{ label, value }] : [];
+  });
+}
+
+export function tiktokStatusLabel(status: TikTokConnectionStatus | null): {
+  label: string;
+  tone: "success" | "warning" | "neutral";
+} {
+  if (!status) return { label: "Verificando", tone: "neutral" };
+  if (status.unknown) return { label: "Não consegui conferir", tone: "warning" };
+  if (!status.configured) return { label: "Ativação pendente", tone: "warning" };
+  if (!status.connected) return { label: "Não conectado", tone: "neutral" };
   return { label: "Conectado", tone: "success" };
 }
