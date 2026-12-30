@@ -79,6 +79,16 @@ export function loadConfig(env = process.env) {
         (productionOrigin ? `${productionOrigin}/api/auth/meta/callback` : ""),
       apiVersion: env.META_API_VERSION || "v21.0",
     },
+    // TikTok gratuito em um toque: Login Kit v2 somente leitura (perfil,
+    // estatísticas e lista de vídeos). Revisão do app pode ser pedida
+    // para valer para outras pessoas.
+    tiktok: {
+      clientKey: env.TIKTOK_CLIENT_KEY || "",
+      clientSecret: env.TIKTOK_CLIENT_SECRET || "",
+      redirectUri:
+        env.TIKTOK_REDIRECT_URI ||
+        (productionOrigin ? `${productionOrigin}/api/auth/tiktok/callback` : ""),
+    },
     tokenEncryptionKey: env.TOKEN_ENCRYPTION_KEY || "",
     adminApiKey: strongSecret(env.ADMIN_API_KEY),
     // Chaves de leitura por empresa: "chave:empresa1,empresa2;outra:empresa3"
@@ -132,6 +142,14 @@ export function loadConfig(env = process.env) {
     ["META_APP_ID", config.meta.appId],
     ["META_APP_SECRET", config.meta.appSecret],
     ["META_REDIRECT_URI", config.meta.redirectUri],
+    ["TOKEN_ENCRYPTION_KEY", config.tokenEncryptionKey],
+  ]
+    .filter(([, v]) => !v)
+    .map(([k]) => k);
+  config.missingForTikTok = [
+    ["TIKTOK_CLIENT_KEY", config.tiktok.clientKey],
+    ["TIKTOK_CLIENT_SECRET", config.tiktok.clientSecret],
+    ["TIKTOK_REDIRECT_URI", config.tiktok.redirectUri],
     ["TOKEN_ENCRYPTION_KEY", config.tokenEncryptionKey],
   ]
     .filter(([, v]) => !v)

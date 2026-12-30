@@ -48,6 +48,14 @@ import {
 } from "./meta.mjs";
 import { syncMeta } from "./meta-sync.mjs";
 import {
+  buildTikTokAuthorizeUrl,
+  exchangeTikTokCode,
+  fetchTikTokUser,
+  revokeTikTokToken,
+  TIKTOK_SCOPES,
+} from "./tiktok.mjs";
+import { freshTikTokConnection, syncTikTok } from "./tiktok-sync.mjs";
+import {
   auditEntry,
   buildOptIn,
   buildTemplatePayload,
@@ -75,7 +83,7 @@ export function canonicalPath(path) {
   if (path === "/api/health") return "/health";
   if (path.startsWith("/api/auth/")) return path.slice(4);
   if (path.startsWith("/api/cron/")) return path.slice(4);
-  for (const alias of ["/accounts", "/status", "/metrics/", "/sync/", "/disconnect/", "/google/", "/meta/"]) {
+  for (const alias of ["/accounts", "/status", "/metrics/", "/sync/", "/disconnect/", "/google/", "/meta/", "/tiktok/"]) {
     if (path === alias.replace(/\/$/, "") || path.startsWith(alias)) return `/api${path}`;
   }
   return path;
@@ -306,6 +314,8 @@ export function createHandler({ config, store, fetchImpl = fetch }) {
           googleMissingConfig: config.missingForGoogle,
           metaConfigured: config.missingForMeta.length === 0,
           metaMissingConfig: config.missingForMeta,
+          tiktokConfigured: config.missingForTikTok.length === 0,
+          tiktokMissingConfig: config.missingForTikTok,
           linkedinMissingConfig: config.missingForOAuth,
           redirectUri: config.linkedin.redirectUri || null,
         });
@@ -794,6 +804,8 @@ export function createHandler({ config, store, fetchImpl = fetch }) {
           results[brand] = result.ok ? "ok" : result.reason || "sync_failed";
           const metaResult = await syncMeta({ config, store, brand, fetchImpl }).catch(() => ({ ok: false, reason: "sync_failed" }));
           results[`meta:${brand}`] = metaResult.ok ? "ok" : metaResult.reason || "sync_failed";
+          const tiktokResult = await syncTikTok({ config, store, brand, fetchImpl }).catch(() => ({ ok: false, reason: "sync_failed" }));
+          results[`tiktok:${brand}`] = tiktokResult.ok ? "ok" : tiktokResult.reason || "sync_failed";
         }
         return send(req, res, 200, { ok: true, results });
       }
@@ -996,6 +1008,127 @@ export function createHandler({ config, store, fetchImpl = fetch }) {
         await store.clearProviderConnection("meta", brand);
         const snapshotsRemoved = await store.clearSnapshots(`meta:${brand}`);
         log("info", "meta desconectado e zerado pelo admin", { brand, revoked: String(revoked), snapshotsRemoved });
+        return send(req, res, 200, { ok: true, connected: false, revoked, snapshotsRemoved, snapshot: null });
+      }
+
+      // TikTok gratuito em um toque (Login Kit v2 somente leitura: perfil,
+      // estatísticas e vídeos). Uma conexão por empresa, isolamento total,
+      // leitura frequente com fonte e hora. Sem escolha de conta: a conta
+      // é a que autorizou na tela oficial do TikTok.
+      if (req.method === "POST" && path === "/auth/tiktok/start") {
+        const body = await readBody(req).catch(() => null);
+        const brand = googleBrand(body?.brand);
+        if (!brand) return fail(req, res, 400, "unknown_brand");
+        const actor = await requireActor(req, res, { adminOnly: true, brand });
+        if (!actor) return;
+        if (config.missingForTikTok.length) {
+          return send(req, res, 503, { ok: false, error: "oauth_not_configured", missingConfig: config.missingForTikTok });
+        }
+        const state = signedState(stateSecret, STATE_TTL_MS, Date.now(), {
+          kind: actor.kind, userId: actor.user?.id || null,
+          holdingId: actor.user?.holdingId || null, brand, channel: "tiktok",
+        });
+        return send(req, res, 200, { ok: true, authorizeUrl: buildTikTokAuthorizeUrl(config, state), expiresInSeconds: STATE_TTL_MS / 1000 });
+      }
+
+      if (req.method === "GET" && path === "/auth/tiktok/callback") {
+        const code = url.searchParams.get("code") || "";
+        const state = url.searchParams.get("state") || "";
+        const oauthError = url.searchParams.get("error");
+        const claims = parseSignedState(state, stateSecret);
+        const validState = claims !== null && claims.channel === "tiktok" && googleBrand(claims.brand) && !usedStates.has(state);
+        if (validState) { usedStates.add(state); if (usedStates.size > 1000) usedStates.clear(); }
+        if (!validState) { log("warn", "oauth tiktok callback inválido", { ip }); return fail(req, res, 400, "invalid_oauth_callback"); }
+        if (claims.kind === "session") {
+          const actor = await sessionUser(req);
+          if (!actor || actor.id !== claims.userId || actor.holdingId !== claims.holdingId || !canManageAccounts(actor)) {
+            log("warn", "oauth tiktok retorno de outra sessão recusado", { ip });
+            return fail(req, res, 403, "oauth_session_mismatch");
+          }
+        }
+        if (oauthError) return redirect(res, config.frontendRedirectUrl, "tiktok=recusado");
+        if (!code) return fail(req, res, 400, "invalid_oauth_callback");
+        const token = await exchangeTikTokCode(config, code, fetchImpl);
+        const user = await fetchTikTokUser(token.access_token, fetchImpl).catch(() => null);
+        await store.saveProviderConnection("tiktok", claims.brand, {
+          accessToken: token.access_token,
+          refreshToken: token.refresh_token || null,
+          scope: token.scope || TIKTOK_SCOPES.join(","),
+          expiresAt: Date.now() + (token.expires_in || 86_400) * 1000,
+          refreshExpiresAt: token.refresh_expires_in ? Date.now() + token.refresh_expires_in * 1000 : null,
+          openId: token.open_id || user?.openId || null,
+          accountName: user?.displayName || null,
+          brand: claims.brand,
+          holdingId: claims.holdingId || null,
+          connectedBy: claims.userId || "api-admin",
+          connectedAt: new Date().toISOString(),
+        });
+        log("info", "tiktok conectado via oauth", { brand: claims.brand });
+        // Primeira leitura aguardada: quem volta já vê o dado real, sem
+        // esperar o cron. Falha de leitura não desfaz a conexão.
+        await syncTikTok({ config, store, brand: claims.brand, fetchImpl }).catch(() => null);
+        return redirect(res, config.frontendRedirectUrl, "tiktok=conectado");
+      }
+
+      if (req.method === "GET" && path === "/api/tiktok/status") {
+        const brand = googleBrand(url.searchParams.get("brand"));
+        if (!brand) return fail(req, res, 400, "unknown_brand");
+        const actor = await requireActor(req, res, { brand });
+        if (!actor) return;
+        const connection = await store.loadProviderConnection("tiktok", brand);
+        return send(req, res, 200, {
+          ok: true, brand,
+          tiktok: {
+            configured: config.missingForTikTok.length === 0,
+            missingConfig: actor.role === "admin" ? config.missingForTikTok : undefined,
+            connected: Boolean(connection?.accessToken || connection?.refreshToken),
+            accountName: connection?.accountName || null,
+            connectedAt: connection?.connectedAt || null,
+            tokenExpiresAt: connection?.expiresAt ? new Date(connection.expiresAt).toISOString() : null,
+          },
+        });
+      }
+
+      if (req.method === "POST" && path === "/api/sync/tiktok") {
+        const body = await readBody(req).catch(() => null);
+        const brand = googleBrand(body?.brand);
+        if (!brand) return fail(req, res, 400, "unknown_brand");
+        if (!(await requireActor(req, res, { adminOnly: true, brand }))) return;
+        const result = await syncTikTok({ config, store, brand, fetchImpl });
+        return send(req, res, result.ok ? 200 : 409, result);
+      }
+
+      if (req.method === "GET" && path === "/api/metrics/tiktok") {
+        const brand = googleBrand(url.searchParams.get("brand"));
+        if (!brand) return fail(req, res, 400, "unknown_brand");
+        if (!(await requireActor(req, res, { brand }))) return;
+        let latest = await store.latestSnapshot(`tiktok:${brand}`);
+        const connection = await store.loadProviderConnection("tiktok", brand);
+        const connected = Boolean(connection?.accessToken || connection?.refreshToken);
+        const stale = !latest || Date.now() - new Date(latest.fetchedAt).getTime() > config.syncIntervalMinutes * 60_000;
+        if (stale && connected) {
+          const result = await syncTikTok({ config, store, brand, fetchImpl }).catch(() => null);
+          if (result?.ok) latest = result.snapshot;
+        }
+        return send(req, res, 200, { ok: true, brand, connected, snapshot: latest });
+      }
+
+      if (req.method === "POST" && path === "/api/disconnect/tiktok") {
+        const body = await readBody(req).catch(() => null);
+        const brand = googleBrand(body?.brand);
+        if (!brand) return fail(req, res, 400, "unknown_brand");
+        if (!(await requireActor(req, res, { adminOnly: true, brand }))) return;
+        // Renova antes de revogar quando o access token já venceu (24h),
+        // para a revogação valer no TikTok e não só aqui.
+        const connection = await freshTikTokConnection({ config, store, brand, fetchImpl })
+          .catch(() => store.loadProviderConnection("tiktok", brand));
+        let revoked = false;
+        if (connection?.accessToken && !config.missingForTikTok.length) {
+          revoked = await revokeTikTokToken(config, connection.accessToken, fetchImpl).catch(() => false);
+        }
+        await store.clearProviderConnection("tiktok", brand);
+        const snapshotsRemoved = await store.clearSnapshots(`tiktok:${brand}`);
+        log("info", "tiktok desconectado e zerado pelo admin", { brand, revoked: String(revoked), snapshotsRemoved });
         return send(req, res, 200, { ok: true, connected: false, revoked, snapshotsRemoved, snapshot: null });
       }
 

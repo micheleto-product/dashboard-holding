@@ -122,6 +122,34 @@ desenvolvimento. Token de página nunca é guardado nem vai ao navegador.
 Atualização no mesmo cron diário do Google e leitura ao abrir. Desconectar
 revoga as permissões na Meta e zera conexão e snapshots só daquela empresa.
 
+## TikTok gratuito em um toque (Login Kit somente leitura)
+
+Login Kit v2 oficial por empresa, somente leitura: perfil, estatísticas
+e lista de vídeos (`user.info.basic`, `user.info.stats`, `video.list`).
+Ativação única e gratuita do dono, sem cartão:
+
+1. Em https://developers.tiktok.com criar o app "Sinal" (grátis).
+2. Adicionar os produtos Login Kit e Display API ao app.
+3. Pedir os escopos `user.info.basic`, `user.info.stats` e `video.list`.
+4. No Login Kit, cadastrar o redirect exatamente
+   `https://sinal-tawny.vercel.app/api/auth/tiktok/callback`.
+5. Salvar `TIKTOK_CLIENT_KEY` e `TIKTOK_CLIENT_SECRET` nas variáveis da
+   Vercel (nunca no chat nem no repositório) e redeployar.
+6. No Sinal, Conectar contas, expandir TikTok, tocar Conectar e autorizar
+   na tela oficial do TikTok. Não há escolha de conta: vale a conta que
+   autorizou, ligada à empresa aberta na tela.
+
+Sem essas variáveis a tela diz "Ativação pendente", sem número e nunca
+conectado. Para outras pessoas conectarem as próprias contas, o TikTok
+pode pedir revisão do app; para a conta do dono do app, funciona antes
+da revisão. O access token vale 24h e o servidor renova sozinho pelo
+refresh token (365 dias) antes de ler. Atualização no mesmo cron diário
+do Google e leitura ao abrir quando o snapshot envelhece; leitura
+frequente com fonte e hora, sem fingir tempo real instantâneo. A soma de
+visualizações, curtidas, comentários e compartilhamentos vale só para os
+últimos vídeos lidos, não é total da conta. Desconectar revoga no TikTok
+e zera conexão e snapshots só daquela empresa.
+
 ## Endpoints
 
 | Método | Rota | Quem pode | O que faz |
@@ -148,6 +176,12 @@ revoga as permissões na Meta e zera conexão e snapshots só daquela empresa.
 | POST | `/api/meta/select` | admin/co-admin | escolhe conta e lê o dado real |
 | GET | `/api/metrics/meta?brand=...` | escopo da empresa | snapshot com fonte e hora |
 | POST | `/api/disconnect/meta` | admin/co-admin | revoga e zera a empresa |
+| POST | `/auth/tiktok/start` | admin/co-admin da empresa | gera URL oficial do TikTok |
+| GET | `/auth/tiktok/callback` | TikTok | recebe o código e conecta a empresa |
+| GET | `/api/tiktok/status?brand=...` | escopo da empresa | estado real, sem segredos |
+| POST | `/api/sync/tiktok` | admin/co-admin | renova o token se venceu e lê agora |
+| GET | `/api/metrics/tiktok?brand=...` | escopo da empresa | snapshot com fonte e hora |
+| POST | `/api/disconnect/tiktok` | admin/co-admin | revoga e zera a empresa |
 | POST | `/auth/holding` | primeira conta ou chave admin | cria holding + administrador |
 | POST | `/auth/login` | conta corporativa | login individual com sessão segura |
 | GET | `/api/accounts` | administrador/coadministrador | contas da mesma holding |
