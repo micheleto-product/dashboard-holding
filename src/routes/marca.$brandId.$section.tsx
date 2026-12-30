@@ -18,6 +18,7 @@ import {
 } from "@/lib/bi/media-connectors";
 import { Badge } from "@/components/ui/badge";
 import { useAuth } from "@/components/bi/auth-state";
+import { LinkedInConnect } from "@/components/bi/linkedin-connect";
 import { canViewBrand, canViewSection, permissionLabel } from "@/lib/bi/auth";
 
 export const Route = createFileRoute("/marca/$brandId/$section")({
@@ -129,7 +130,10 @@ function BrandSectionPage() {
         </div>
       ) : null}
       {sectionId === "linkedin" && brandId === LINKEDIN_CONNECTOR.brandId ? (
-        <LinkedInRealData />
+        <>
+          <LinkedInConnect />
+          <LinkedInRealData />
+        </>
       ) : (
         <>
           <KpiGrid kpis={data.kpis} />

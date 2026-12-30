@@ -4,6 +4,7 @@ import {
   buildAuthorizeUrl,
   exchangeCodeForToken,
   fetchUserInfo,
+  revokeToken,
 } from "./linkedin.mjs";
 import {
   LoginGuard,
@@ -13,6 +14,7 @@ import {
   canAccessBrand,
   clientIp,
   log,
+  parseSignedState,
   safeEqual,
   signedState,
   verifySignedState,
@@ -35,7 +37,7 @@ import {
   verifyWebhookSubscription,
   whatsappStatus,
 } from "./whatsapp.mjs";
-import { authenticateCorporateUser, buildCorporateAccount, canManageAccounts, clearSessionCookie, cookieValue, createSessionToken, dedupeCorporateUsers, isOwnerEmail, normalizeCorporateUser, publicUser, sessionCookie, validateAccountInput, validatePassword, verifySessionToken } from "./users.mjs";
+import { authenticateCorporateUser, buildCorporateAccount, canManageAccounts, canViewChannel, clearSessionCookie, cookieValue, createSessionToken, dedupeCorporateUsers, isOwnerEmail, normalizeCorporateUser, publicUser, sessionCookie, validateAccountInput, validatePassword, verifySessionToken } from "./users.mjs";
 
 const MAX_BODY_BYTES = 16_384;
 const STATE_TTL_MS = 10 * 60_000;
@@ -154,6 +156,27 @@ export function createHandler({ config, store, fetchImpl = fetch }) {
     return run;
   };
 
+
+  // Conexão em um toque: quem está logado no Sinal conecta sem chave técnica.
+  // Admin/co-admin da holding conecta e desconecta; leitura exige escopo da
+  // empresa e do canal. Chave de API segue valendo para automação do dono.
+  async function requireActor(req, res, { adminOnly = false, brand = null, channel = null } = {}) {
+    const apiAuth = authenticate(req, config);
+    if (apiAuth) {
+      if (adminOnly && apiAuth.role !== "admin") { fail(req, res, 403, "forbidden"); return null; }
+      if (brand && !canAccessBrand(apiAuth, brand)) { fail(req, res, 403, "forbidden_brand"); return null; }
+      return { kind: "api", role: apiAuth.role, user: null };
+    }
+    const user = await sessionUser(req);
+    if (!user) { fail(req, res, 401, "unauthorized"); return null; }
+    if (adminOnly && !canManageAccounts(user)) { fail(req, res, 403, "forbidden"); return null; }
+    if (brand && !(user.brands?.includes("*") || user.brands?.includes(brand))) {
+      fail(req, res, 403, "forbidden_brand"); return null;
+    }
+    if (channel && !canViewChannel(user, channel)) { fail(req, res, 403, "forbidden_channel"); return null; }
+    return { kind: "session", role: canManageAccounts(user) ? "admin" : "viewer", user };
+  }
+
   const handle = async (req, res) => {
     const url = new URL(req.url || "/", "http://localhost");
     const path = canonicalPath(url.pathname);
@@ -178,13 +201,15 @@ export function createHandler({ config, store, fetchImpl = fetch }) {
       }
 
       if (req.method === "GET" && path === "/api/status") {
-        if (!requireAuth(req, res)) return;
+        const actor = await requireActor(req, res, { brand: LINKEDIN_BRAND, channel: "linkedin" });
+        if (!actor) return;
         const connection = await store.loadConnection();
         return send(req, res, 200, {
           ok: true,
           linkedin: {
             configured: config.missingForOAuth.length === 0,
-            missingConfig: config.missingForOAuth,
+            // Nome de variável é bastidor do dono, nunca passo do cliente.
+            missingConfig: actor.role === "admin" ? config.missingForOAuth : undefined,
             connected: Boolean(connection?.accessToken),
             memberName: connection?.memberName || null,
             organizationUrn: connection?.organizationUrn || null,
@@ -329,7 +354,9 @@ export function createHandler({ config, store, fetchImpl = fetch }) {
 
       // Início do OAuth: só admin gera a URL (state aleatório, uso único).
       if (req.method === "POST" && path === "/auth/linkedin/start") {
-        if (!requireAuth(req, res, { adminOnly: true })) return;
+        const actor = await requireActor(req, res, { adminOnly: true, brand: LINKEDIN_BRAND, channel: "linkedin" });
+        if (!actor) return;
+        await readBody(req).catch(() => ({}));
         if (config.missingForOAuth.length) {
           return send(req, res, 503, {
             ok: false,
@@ -337,7 +364,13 @@ export function createHandler({ config, store, fetchImpl = fetch }) {
             missingConfig: config.missingForOAuth,
           });
         }
-        const state = signedState(stateSecret, STATE_TTL_MS);
+        const state = signedState(stateSecret, STATE_TTL_MS, Date.now(), {
+          kind: actor.kind,
+          userId: actor.user?.id || null,
+          holdingId: actor.user?.holdingId || null,
+          brand: LINKEDIN_BRAND,
+          channel: "linkedin",
+        });
         return send(req, res, 200, {
           ok: true,
           authorizeUrl: buildAuthorizeUrl(config, state),
@@ -349,16 +382,27 @@ export function createHandler({ config, store, fetchImpl = fetch }) {
         const code = url.searchParams.get("code") || "";
         const state = url.searchParams.get("state") || "";
         const oauthError = url.searchParams.get("error");
-        const validState = verifySignedState(state, stateSecret) && !usedStates.has(state);
+        const claims = parseSignedState(state, stateSecret);
+        const validState = claims !== null && !usedStates.has(state);
         if (validState) { usedStates.add(state); if (usedStates.size > 1000) usedStates.clear(); }
+        if (!validState) {
+          log("warn", "oauth linkedin callback inválido", { ip });
+          return fail(req, res, 400, "invalid_oauth_callback");
+        }
+        // O retorno precisa ser da mesma sessão que clicou em Conectar:
+        // ninguém conclui a conexão em nome de outra holding ou usuário.
+        if (claims.kind === "session") {
+          const actor = await sessionUser(req);
+          if (!actor || actor.id !== claims.userId || actor.holdingId !== claims.holdingId || !canManageAccounts(actor)) {
+            log("warn", "oauth linkedin retorno de outra sessão recusado", { ip });
+            return fail(req, res, 403, "oauth_session_mismatch");
+          }
+        }
         if (oauthError) {
           log("warn", "oauth linkedin recusado pelo usuário", { error: oauthError });
           return redirect(res, config.frontendRedirectUrl, "linkedin=recusado");
         }
-        if (!code || !validState) {
-          log("warn", "oauth linkedin callback inválido", { ip });
-          return fail(req, res, 400, "invalid_oauth_callback");
-        }
+        if (!code) return fail(req, res, 400, "invalid_oauth_callback");
         const token = await exchangeCodeForToken(config, code, fetchImpl);
         const user = await fetchUserInfo(token.access_token, fetchImpl).catch(() => ({}));
         await store.saveConnection({
@@ -368,6 +412,9 @@ export function createHandler({ config, store, fetchImpl = fetch }) {
           expiresAt: Date.now() + (token.expires_in || 0) * 1000,
           memberSub: user.sub || null,
           memberName: user.name || null,
+          brand: LINKEDIN_BRAND,
+          holdingId: claims.holdingId || null,
+          connectedBy: claims.userId || "api-admin",
           connectedAt: new Date().toISOString(),
         });
         log("info", "linkedin conectado via oauth", { member: user.name || "sem nome" });
@@ -386,23 +433,29 @@ export function createHandler({ config, store, fetchImpl = fetch }) {
       }
 
       if (req.method === "POST" && path === "/api/sync/linkedin") {
-        if (!requireAuth(req, res, { adminOnly: true })) return;
+        if (!(await requireActor(req, res, { adminOnly: true, brand: LINKEDIN_BRAND, channel: "linkedin" }))) return;
         await readBody(req).catch(() => ({}));
         const result = await runSync();
         return send(req, res, result.ok ? 200 : 409, result);
       }
 
       if (req.method === "POST" && path === "/api/disconnect/linkedin") {
-        if (!requireAuth(req, res, { adminOnly: true })) return;
+        if (!(await requireActor(req, res, { adminOnly: true, brand: LINKEDIN_BRAND, channel: "linkedin" }))) return;
+        await readBody(req).catch(() => ({}));
+        const connection = await store.loadConnection();
+        let revoked = false;
+        if (connection?.accessToken && !config.missingForOAuth.length) {
+          revoked = await revokeToken(config, connection.accessToken, fetchImpl).catch(() => false);
+        }
         await store.clearConnection();
-        log("info", "linkedin desconectado pelo admin", {});
-        return send(req, res, 200, { ok: true, connected: false });
+        log("info", "linkedin desconectado pelo admin", { revoked: String(revoked) });
+        return send(req, res, 200, { ok: true, connected: false, revoked });
       }
 
       if (req.method === "GET" && path === "/api/metrics/linkedin") {
         const brand = url.searchParams.get("brand") || LINKEDIN_BRAND;
         if (!KNOWN_BRANDS.includes(brand)) return fail(req, res, 400, "unknown_brand");
-        if (!requireAuth(req, res, { brand })) return;
+        if (!(await requireActor(req, res, { brand, channel: "linkedin" }))) return;
         const latest = await store.latestSnapshot(brand);
         const staleAfterMs = config.syncIntervalMinutes * 60_000;
         const stale =
@@ -420,7 +473,7 @@ export function createHandler({ config, store, fetchImpl = fetch }) {
       if (req.method === "GET" && path === "/api/metrics/linkedin/history") {
         const brand = url.searchParams.get("brand") || LINKEDIN_BRAND;
         if (!KNOWN_BRANDS.includes(brand)) return fail(req, res, 400, "unknown_brand");
-        if (!requireAuth(req, res, { brand })) return;
+        if (!(await requireActor(req, res, { brand, channel: "linkedin" }))) return;
         const limit = Math.min(
           Math.max(Number.parseInt(url.searchParams.get("limit") || "50", 10) || 50, 1),
           500,

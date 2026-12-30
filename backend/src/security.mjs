@@ -103,19 +103,32 @@ export function log(level, message, meta = {}) {
  * expiracao.nonce.assinatura, validade curta, segredo só do ambiente.
  * O código do LinkedIn é de uso único, o que limita replay dentro da janela.
  */
-export function signedState(secret, ttlMs = 10 * 60_000, now = Date.now()) {
-  const payload = `${now + ttlMs}.${randomBytes(24).toString("base64url")}`;
+export function signedState(secret, ttlMs = 10 * 60_000, now = Date.now(), claims = {}) {
+  // Claims vinculam o retorno a quem clicou em Conectar (usuário, holding e
+  // empresa): outra sessão não consegue concluir a conexão no lugar dela.
+  const bound = Buffer.from(JSON.stringify(claims || {})).toString("base64url");
+  const payload = `${now + ttlMs}.${randomBytes(24).toString("base64url")}.${bound}`;
   const sig = createHmac("sha256", secret).update(payload).digest("base64url");
   return `${payload}.${sig}`;
 }
-export function verifySignedState(state, secret, now = Date.now()) {
-  if (!state || !secret) return false;
+export function parseSignedState(state, secret, now = Date.now()) {
+  if (!state || !secret) return null;
   const parts = String(state).split(".");
-  if (parts.length !== 3) return false;
-  const [exp, nonce, sig] = parts;
-  if (!/^\d+$/.test(exp) || Number(exp) <= now || nonce.length < 16) return false;
-  const expected = createHmac("sha256", secret).update(`${exp}.${nonce}`).digest("base64url");
-  return safeEqual(sig, expected);
+  if (parts.length !== 3 && parts.length !== 4) return null;
+  const sig = parts[parts.length - 1];
+  const payload = parts.slice(0, -1).join(".");
+  const [exp, nonce] = parts;
+  if (!/^\d+$/.test(exp) || Number(exp) <= now || nonce.length < 16) return null;
+  const expected = createHmac("sha256", secret).update(payload).digest("base64url");
+  if (!safeEqual(sig, expected)) return null;
+  if (parts.length === 3) return {};
+  try {
+    const claims = JSON.parse(Buffer.from(parts[2], "base64url").toString("utf8"));
+    return claims && typeof claims === "object" && !Array.isArray(claims) ? claims : null;
+  } catch { return null; }
+}
+export function verifySignedState(state, secret, now = Date.now()) {
+  return parseSignedState(state, secret, now) !== null;
 }
 
 /**

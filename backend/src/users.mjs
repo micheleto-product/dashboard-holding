@@ -120,7 +120,7 @@ export function parseCorporateUsers(raw) {
         id: String(u.id), name: String(u.name), email: String(u.email).toLowerCase(),
         role: u.role, roleLabel: CORPORATE_ROLES[u.role],
         holdingId: u.holdingId, holdingName: u.holdingName, accessLevel: u.accessLevel, active: u.active,
-        brands: u.brands, channels: u.channels,
+        brands: u.brands, channels: u.channels, sessionVersion: u.sessionVersion,
         passwordHash: String(u.passwordHash),
       })));
   } catch { return []; }

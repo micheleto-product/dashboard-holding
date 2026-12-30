@@ -578,3 +578,66 @@ test("sessão revogada por versão morre mesmo assinada e válida", async () => 
   assert.equal(validatePassword("diretor-silva-frase-longa", { email: "diretor@empresa.com" }), "password_contains_email");
   assert.equal(validatePassword("frase longa que so eu sei 2026", { email: "ana@empresa.com", name: "Ana Silva" }), null);
 });
+
+test("conectar LinkedIn em um toque pela sessão do Sinal, retorno vinculado", async () => {
+  const users = [
+    { id: "dono", name: "Guilherme Micheleto", email: "guilherme@empresa.com", role: "owner", brands: ["*"], channels: ["*"], holdingId: "micheleto-company", passwordHash: hashPassword("senha-teste-forte-42") },
+    { id: "leitor", name: "Leitor", email: "leitor@empresa.com", role: "channel-manager", accessLevel: "viewer", brands: ["micheleto-growth"], channels: ["linkedin"], holdingId: "micheleto-company", passwordHash: hashPassword("senha-leitor-forte-42") },
+  ];
+  const config = makeConfig({
+    SESSION_SECRET: "segredo-de-sessao-de-teste-com-32-mais",
+    CORPORATE_USERS_JSON: JSON.stringify(users),
+    FRONTEND_ORIGIN: "https://sinal-tawny.vercel.app",
+  });
+  let revoked = false;
+  const fetchImpl = async (url) => {
+    const json = (body) => new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
+    if (String(url).includes("/oauth/v2/accessToken")) return json({ access_token: "tok", expires_in: 3600, scope: "openid profile email" });
+    if (String(url).includes("/oauth/v2/revoke")) { revoked = true; return json({}); }
+    if (String(url).includes("/v2/userinfo")) return json({ sub: "1", name: "Guilherme Micheleto" });
+    return json({ elements: [] });
+  };
+  await withServer(config, fetchImpl, async (base) => {
+    const login = async (email, password) => {
+      const res = await fetch(`${base}/auth/login`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email, password }) });
+      assert.equal(res.status, 200);
+      return res.headers.get("set-cookie").split(";")[0];
+    };
+    const dono = await login("guilherme@empresa.com", "senha-teste-forte-42");
+    const leitor = await login("leitor@empresa.com", "senha-leitor-forte-42");
+
+    // Sem sessão não conecta; leitor vê status, mas não conecta nem desconecta.
+    assert.equal((await fetch(`${base}/auth/linkedin/start`, { method: "POST", body: "{}" })).status, 401);
+    assert.equal((await fetch(`${base}/api/status`, { headers: { cookie: leitor } })).status, 200);
+    assert.equal((await fetch(`${base}/auth/linkedin/start`, { method: "POST", headers: { cookie: leitor, "content-type": "application/json" }, body: "{}" })).status, 403);
+
+    const start = await fetch(`${base}/auth/linkedin/start`, { method: "POST", headers: { cookie: dono, "content-type": "application/json" }, body: "{}" });
+    assert.equal(start.status, 200);
+    const { authorizeUrl } = await start.json();
+    const auth = new URL(authorizeUrl);
+    assert.equal(auth.origin + auth.pathname, "https://www.linkedin.com/oauth/v2/authorization");
+    const state = auth.searchParams.get("state");
+
+    // Retorno em outra sessão é recusado e não conecta nada.
+    const wrongSession = await fetch(`${base}/auth/linkedin/callback?code=abc&state=${encodeURIComponent(state)}`, { headers: { cookie: leitor }, redirect: "manual" });
+    assert.equal(wrongSession.status, 403);
+
+    // Novo clique, retorno na mesma sessão: conecta e volta com confirmação.
+    const start2 = await fetch(`${base}/auth/linkedin/start`, { method: "POST", headers: { cookie: dono, "content-type": "application/json" }, body: "{}" });
+    const state2 = new URL((await start2.json()).authorizeUrl).searchParams.get("state");
+    const callback = await fetch(`${base}/auth/linkedin/callback?code=abc&state=${encodeURIComponent(state2)}`, { headers: { cookie: dono }, redirect: "manual" });
+    assert.equal(callback.status, 302);
+    assert.ok(callback.headers.get("location").includes("linkedin=conectado"));
+    const status = await (await fetch(`${base}/api/status`, { headers: { cookie: dono } })).json();
+    assert.equal(status.linkedin.connected, true);
+    assert.equal(status.linkedin.memberName, "Guilherme Micheleto");
+
+    // Desconectar revoga no LinkedIn e limpa a conexão.
+    const disc = await fetch(`${base}/api/disconnect/linkedin`, { method: "POST", headers: { cookie: dono, "content-type": "application/json" }, body: "{}" });
+    assert.equal(disc.status, 200);
+    assert.equal((await disc.json()).revoked, true);
+    assert.equal(revoked, true);
+    const after = await (await fetch(`${base}/api/status`, { headers: { cookie: dono } })).json();
+    assert.equal(after.linkedin.connected, false);
+  });
+});

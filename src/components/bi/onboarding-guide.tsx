@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Progress } from "@/components/ui/progress";
+import { LinkedInConnect } from "./linkedin-connect";
 import {
   canCompleteStep,
   DEFAULT_ONBOARDING,
@@ -194,6 +195,11 @@ export function OnboardingGuide() {
               </div>
               <p className="mt-1 text-xs text-muted-foreground">{account.why}</p>
               <p className="mt-1 text-xs font-medium">{account.statusLabel}</p>
+              {account.id === "linkedin" && (
+                <div className="mt-3">
+                  <LinkedInConnect compact />
+                </div>
+              )}
             </li>
           ))}
         </ul>

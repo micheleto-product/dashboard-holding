@@ -142,3 +142,21 @@ export function normalizeOrganizationMetrics(raw = {}) {
       : num(followers.organicFollowerCount),
   };
 }
+
+/** Revoga o token no LinkedIn ao desconectar. Melhor esforço: quem chama
+ * apaga a conexão local de qualquer forma e reporta se a revogação confirmou. */
+export async function revokeToken(config, accessToken, fetchImpl = fetch) {
+  if (!accessToken) return false;
+  const body = new URLSearchParams({
+    token: accessToken,
+    client_id: config.linkedin.clientId,
+    client_secret: config.linkedin.clientSecret,
+  });
+  const res = await fetchImpl("https://www.linkedin.com/oauth/v2/revoke", {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded" },
+    body,
+    signal: AbortSignal.timeout(10_000),
+  });
+  return res.ok;
+}
