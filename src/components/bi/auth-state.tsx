@@ -9,6 +9,7 @@ import {
 } from "react";
 import { Building2, LockKeyhole, LogOut, ShieldCheck, UserPlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { SinalLogo } from "./sinal-logo";
 import { Input } from "@/components/ui/input";
 import {
   ACCOUNTS_KEY,
@@ -240,10 +241,12 @@ function LoginScreen({ onLogin }: { onLogin: (u: CorporateUser) => void }) {
     <div className="flex min-h-screen items-center justify-center bg-background px-4 py-10">
       <div className="w-full max-w-3xl">
         <div className="mb-6 text-center">
-          <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-primary text-2xl font-bold text-primary-foreground">
-            M
-          </div>
-          <h1 className="text-3xl font-bold tracking-tight">Sinal · Micheleto Company</h1>
+          <h1 className="flex justify-center">
+            <SinalLogo markClassName="size-16 rounded-2xl" nameClassName="text-3xl" />
+          </h1>
+          <p className="mt-3 text-xs font-medium tracking-wide text-muted-foreground uppercase">
+            Produto da Micheleto Company
+          </p>
           <p className="mt-2 text-sm text-muted-foreground">
             Conta ligada à holding. Administrador cria coadministrador, visualizador, exportação e
             produção dentro do Sinal.

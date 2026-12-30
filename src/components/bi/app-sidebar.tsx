@@ -27,6 +27,7 @@ import { DEFAULT_BRAND_SECTION, navigationGroups, type NavigationItem } from "@/
 import { useAppState } from "./app-state";
 import { cn } from "@/lib/utils";
 import { useAuth } from "./auth-state";
+import { SinalMark } from "./sinal-logo";
 import {
   canManageAccounts,
   canUseAssistant,
@@ -37,7 +38,20 @@ import {
   permissionLabel,
 } from "@/lib/bi/auth";
 
-export function BrandMark({ initials, className }: { initials: string; className?: string }) {
+export function BrandMark({
+  initials,
+  brandId,
+  className,
+}: {
+  initials: string;
+  brandId?: string;
+  className?: string;
+}) {
+  // O Sinal usa a logo própria; as demais empresas seguem com iniciais,
+  // porque são marcas da holding dentro do produto, não a logo do app.
+  if (brandId === "sinal") {
+    return <SinalMark className={cn("size-7 rounded-md", className)} label="Sinal" />;
+  }
   return (
     <span
       className={cn(
@@ -86,7 +100,7 @@ function BrandSwitcher() {
           className="border bg-sidebar-accent/40 data-[state=open]:bg-sidebar-accent"
           tooltip={brand.name}
         >
-          <BrandMark initials={brand.initials} />
+          <BrandMark initials={brand.initials} brandId={brand.id} />
           {state === "expanded" && (
             <>
               <div className="grid flex-1 text-left leading-tight">
@@ -103,7 +117,7 @@ function BrandSwitcher() {
         <DropdownMenuSeparator />
         {visibleBrands.map((b) => (
           <DropdownMenuItem key={b.id} onSelect={() => select(b.id)} className="gap-2.5">
-            <BrandMark initials={b.initials} className="size-6 text-[10px]" />
+            <BrandMark initials={b.initials} brandId={b.id} className="size-6 text-[10px]" />
             <div className="grid flex-1 leading-tight">
               <span className="text-sm">{b.name}</span>
               <span className="text-[11px] text-muted-foreground">{b.segment}</span>
@@ -192,13 +206,13 @@ export function AppSidebar() {
   return (
     <Sidebar collapsible="icon">
       <SidebarHeader className="gap-3 p-3">
-        <div className="flex items-center gap-2 px-1 pt-1">
-          <span className="flex size-7 shrink-0 items-center justify-center rounded-md border bg-card">
-            <span className="bg-brand-gradient size-3 rotate-45 rounded-[3px]" />
-          </span>
+        <div className="flex items-center gap-2.5 px-1 pt-1">
+          <SinalMark className="size-9 rounded-[9px]" label="Sinal" />
           <div className="grid leading-tight group-data-[collapsible=icon]:hidden">
-            <span className="text-sm font-semibold tracking-tight">{HOLDING_NAME}</span>
-            <span className="text-[11px] text-muted-foreground">Growth Intelligence</span>
+            <span className="font-display text-base font-bold tracking-tight">Sinal</span>
+            <span className="text-[10px] font-semibold tracking-[0.14em] text-muted-foreground uppercase">
+              Growth Intelligence
+            </span>
           </div>
         </div>
         <SidebarMenu>

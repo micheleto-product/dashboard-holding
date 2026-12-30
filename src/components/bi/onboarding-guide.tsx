@@ -6,6 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Progress } from "@/components/ui/progress";
 import { LinkedInConnect } from "./linkedin-connect";
+import { SinalMark } from "./sinal-logo";
 import {
   canCompleteStep,
   DEFAULT_ONBOARDING,
@@ -57,7 +58,8 @@ export function OnboardingGuide() {
   if (state.skipped || finished) {
     return (
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-card px-4 py-3">
-        <p className="text-sm text-muted-foreground">
+        <SinalMark className="size-8 rounded-lg" label="Sinal" />
+        <p className="min-w-0 flex-1 text-sm text-muted-foreground">
           {finished
             ? "Sua casa está montada. Agora é conectar as contas e deixar o dado real falar."
             : "Tutorial guardado. Ele volta quando você quiser, sem perder o que já fez."}
@@ -82,15 +84,19 @@ export function OnboardingGuide() {
   return (
     <section aria-label="Tutorial de boas-vindas" className="rounded-lg border bg-card p-4 sm:p-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0">
-          <p className="eyebrow">Bem-vindo ao Sinal</p>
-          <h2 className="mt-1 text-lg font-semibold tracking-tight">
-            Três passos e a sua leitura de Growth começa de verdade
-          </h2>
-          <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
-            Sem número inventado e sem tela cheia de gráfico vazio. Você monta a estrutura, conecta
-            as contas oficiais e o Sinal passa a mostrar só o que é real, com a fonte do lado.
-          </p>
+        <div className="flex min-w-0 gap-3">
+          <SinalMark className="size-11 rounded-xl" label="Sinal" />
+          <div className="min-w-0">
+            <p className="eyebrow">Bem-vindo ao Sinal</p>
+            <h2 className="mt-1 text-lg font-semibold tracking-tight">
+              Três passos e a sua leitura de Growth começa de verdade
+            </h2>
+            <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
+              Sem número inventado e sem tela cheia de gráfico vazio. Você monta a estrutura,
+              conecta as contas oficiais e o Sinal passa a mostrar só o que é real, com a fonte do
+              lado.
+            </p>
+          </div>
         </div>
         <Button
           variant="ghost"

@@ -4,7 +4,8 @@ import { Fragment } from "react";
 import { Button } from "@/components/ui/button";
 import { SidebarTrigger } from "@/components/ui/sidebar";
 import { Separator } from "@/components/ui/separator";
-import { getBrand, HOLDING_NAME } from "@/lib/bi/brands";
+import { getBrand } from "@/lib/bi/brands";
+import { SinalMark } from "./sinal-logo";
 import { getSection } from "@/lib/bi/sections.meta";
 import { PeriodFilter } from "./period-filter";
 import { IntegrationsSheet } from "./integrations-sheet";
@@ -14,20 +15,20 @@ import { canEditData } from "@/lib/bi/auth";
 
 function useCrumbs(): { label: string; to?: "/" }[] {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
-  if (pathname === "/") return [{ label: HOLDING_NAME }, { label: "Resumo Executivo" }];
+  if (pathname === "/") return [{ label: "Sinal" }, { label: "Resumo Executivo" }];
   if (pathname === "/contas")
-    return [{ label: HOLDING_NAME, to: "/" }, { label: "Contas e permissões" }];
+    return [{ label: "Sinal", to: "/" }, { label: "Contas e permissões" }];
   if (pathname === "/assistente")
-    return [{ label: HOLDING_NAME, to: "/" }, { label: "Assistente IA Executivo" }];
+    return [{ label: "Sinal", to: "/" }, { label: "Assistente IA Executivo" }];
   const m = pathname.match(/^\/marca\/([^/]+)\/([^/]+)/);
   if (m) {
     return [
-      { label: HOLDING_NAME, to: "/" },
+      { label: "Sinal", to: "/" },
       { label: getBrand(m[1]!)?.name ?? "Marca" },
       { label: getSection(m[2]!)?.title ?? "" },
     ];
   }
-  return [{ label: HOLDING_NAME, to: "/" }];
+  return [{ label: "Sinal", to: "/" }];
 }
 
 export function AppHeader() {
@@ -37,6 +38,9 @@ export function AppHeader() {
   return (
     <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center gap-2 border-b bg-background/80 px-3 backdrop-blur-md sm:gap-3 sm:px-4">
       <SidebarTrigger className="-ml-1" />
+      <Link to="/" aria-label="Sinal, voltar ao início" className="shrink-0">
+        <SinalMark className="size-8 rounded-lg" />
+      </Link>
       <Separator orientation="vertical" className="hidden h-5 sm:block" />
       <nav aria-label="Navegação" className="flex min-w-0 flex-1 items-center gap-1.5 text-sm">
         {crumbs.map((c, i) => (

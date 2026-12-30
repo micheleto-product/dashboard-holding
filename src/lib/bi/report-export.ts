@@ -145,7 +145,7 @@ export function buildWhatsAppText(summary: ReportSummary): string {
     summary.isDemo
       ? "Atenção: dados de demonstração, não são resultado real."
       : "Fonte: dados importados no Sinal nesta sessão.",
-    `Gerado em ${summary.generatedLabel} · Sinal, Micheleto Company`,
+    `Gerado em ${summary.generatedLabel} · Sinal · Growth Intelligence`,
   );
   return lines.join("\n");
 }
@@ -193,8 +193,21 @@ export function buildReportSvg(summary: ReportSummary): string {
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" font-family="Inter, Arial, Helvetica, sans-serif">
   <rect width="${W}" height="${H}" fill="#07182e"/>
   <rect width="${W}" height="14" fill="#7fe3b1"/>
-  <text x="72" y="110" font-size="44" font-weight="800" fill="#ffffff">SINAL</text>
-  <text x="1008" y="110" font-size="28" text-anchor="end" fill="#9fc3e8">Micheleto Company</text>
+  <g transform="translate(72 38) scale(0.176)" aria-label="Logo do Sinal">
+    <rect width="512" height="512" rx="96" fill="#0b2a4a"/>
+    <path d="M96 392 V334 Q96 308 122 308 Q148 308 148 334 V392 Z" fill="#1456b8"/>
+    <path d="M182 392 V272 Q182 246 208 246 Q234 246 234 272 V392 Z" fill="#1d6fe0"/>
+    <path d="M268 392 V210 Q268 184 294 184 Q320 184 320 210 V392 Z" fill="#22b8cf"/>
+    <path d="M354 392 V148 Q354 122 380 122 Q406 122 406 148 V392 Z" fill="#7fe3b1"/>
+    <path d="M82 330 L430 100" stroke="#f4f8fc" stroke-width="30" stroke-linecap="round"/>
+    <path d="M444.9 58.7 A44 44 0 0 1 471.9 113.6" fill="none" stroke="#7fe3b1" stroke-opacity="0.59" stroke-width="10" stroke-linecap="round"/>
+    <path d="M451.6 39.9 A64 64 0 0 1 490.9 119.8" fill="none" stroke="#7fe3b1" stroke-opacity="0.31" stroke-width="10" stroke-linecap="round"/>
+    <circle cx="294" cy="190" r="27" fill="#07182e" stroke="#7fe3b1" stroke-width="11"/>
+    <circle cx="294" cy="190" r="9" fill="#f4f8fc"/>
+    <circle cx="430" cy="100" r="24" fill="#7fe3b1" stroke="#07182e" stroke-width="8"/>
+  </g>
+  <text x="188" y="94" font-size="52" font-weight="800" fill="#ffffff">Sinal</text>
+  <text x="190" y="128" font-size="24" font-weight="700" letter-spacing="4" fill="#7fe3b1">GROWTH INTELLIGENCE</text>
   <text x="72" y="196" font-size="64" font-weight="700" fill="#ffffff">${escapeXml(summary.title)}</text>
   <text x="72" y="256" font-size="34" fill="#9fc3e8">Período: ${escapeXml(summary.periodLabel)}</text>
   <text x="72" y="308" font-size="34" fill="#9fc3e8">${escapeXml(truncate(summary.brands.length ? summary.brands.join(", ") : "Nenhuma empresa no recorte", 48))}</text>
