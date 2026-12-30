@@ -64,10 +64,20 @@ export class RateLimiter {
   }
 }
 
+const IP_RE = /^[0-9a-fA-F:.]{3,45}$/;
 export function clientIp(req, trustProxy) {
   if (trustProxy) {
+    // Atrás de um proxy confiável, x-real-ip é o cliente observado pelo
+    // proxy. Em x-forwarded-for o primeiro item pode ser forjado pelo
+    // cliente quando o proxy anexa o IP real ao fim da cadeia: usa o
+    // último item válido, nunca o primeiro.
+    const real = String(req.headers["x-real-ip"] || "").trim();
+    if (IP_RE.test(real)) return real;
     const fwd = req.headers["x-forwarded-for"];
-    if (typeof fwd === "string" && fwd) return fwd.split(",")[0].trim();
+    if (typeof fwd === "string" && fwd) {
+      const parts = fwd.split(",").map((p) => p.trim()).filter((p) => IP_RE.test(p));
+      if (parts.length) return parts[parts.length - 1];
+    }
   }
   return req.socket?.remoteAddress || "unknown";
 }
@@ -206,10 +216,20 @@ export function totpCode(secret, now = Date.now(), stepSeconds = 30) {
   const binary = ((digest[offset] & 127) << 24) | (digest[offset + 1] << 16) | (digest[offset + 2] << 8) | digest[offset + 3];
   return String(binary % 1_000_000).padStart(6, "0");
 }
-export function verifyTotp(secret, code, now = Date.now()) {
+/** Passo TOTP que casa com o código, ou null. Guardar o último passo usado
+ * impede replay do mesmo código dentro da janela de ±30s. */
+export function totpStep(secret, code, now = Date.now()) {
   const given = String(code || "").replace(/\s/g, "");
-  if (!secret || !/^\d{6}$/.test(given)) return false;
-  return [-30_000, 0, 30_000].some((delta) => safeEqual(given, totpCode(secret, now + delta)));
+  if (!secret || !/^\d{6}$/.test(given)) return null;
+  for (const delta of [-30_000, 0, 30_000]) {
+    if (safeEqual(given, totpCode(secret, now + delta))) {
+      return Math.floor((now + delta) / 1000 / 30);
+    }
+  }
+  return null;
+}
+export function verifyTotp(secret, code, now = Date.now()) {
+  return totpStep(secret, code, now) !== null;
 }
 export const hashRecoveryCode = (code) => createHash("sha256").update(String(code || "").toUpperCase().replace(/[^A-Z0-9]/g, "")).digest("hex");
 export function generateRecoveryCodes(count = 8) {

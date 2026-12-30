@@ -71,11 +71,11 @@ const num = (v) => {
 export function parseCrmEvent(payload) {
   if (!payload || typeof payload !== "object" || Array.isArray(payload)) return null;
   const rawType = String(payload.event || payload.type || "").trim().toLowerCase();
-  const counter = CRM_EVENT_TYPES[rawType];
+  const counter = Object.hasOwn(CRM_EVENT_TYPES, rawType) ? CRM_EVENT_TYPES[rawType] : null;
   if (!counter) return null;
   const amount = payload.amount ?? payload.value ?? payload.valor;
   const parsedAmount = amount === undefined || amount === null ? null : num(amount);
-  if (amount !== undefined && amount !== null && (parsedAmount === null || parsedAmount < 0)) {
+  if (amount !== undefined && amount !== null && (parsedAmount === null || parsedAmount < 0 || parsedAmount > 1_000_000_000_000)) {
     return null;
   }
   const id =

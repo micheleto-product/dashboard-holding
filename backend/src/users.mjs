@@ -16,11 +16,17 @@ export function hashPassword(password) {
 }
 
 export function verifyPassword(password, stored) {
+  const value = String(password || "");
+  // Teto de entrada e de shape do hash: hash adulterado com salt/hash
+  // gigantes não vira negação de serviço via scrypt.
+  if (value.length > 1024) return false;
   const parts = String(stored || "").split("$");
   if (parts.length !== 3 || parts[0] !== "scrypt") return false;
   try {
+    const salt = Buffer.from(parts[1], "base64url");
     const expected = Buffer.from(parts[2], "base64url");
-    const actual = scryptSync(String(password), Buffer.from(parts[1], "base64url"), expected.length);
+    if (salt.length !== 16 || expected.length !== 64) return false;
+    const actual = scryptSync(value, salt, expected.length);
     return timingSafeEqual(actual, expected);
   } catch { return false; }
 }
@@ -75,7 +81,7 @@ export function normalizeCorporateUser(u) {
     } : { email: String(u.email || "").trim().toLowerCase() }),
     holdingId: owner ? "micheleto-company" : String(u.holdingId || "micheleto-company"),
     holdingName: owner ? "Micheleto Company" : String(u.holdingName || "Micheleto Company"),
-    accessLevel: owner ? "admin" : ACCESS_LEVELS[u.accessLevel] ? u.accessLevel : defaultAccessLevel(role),
+    accessLevel: owner ? "admin" : Object.hasOwn(ACCESS_LEVELS, u.accessLevel) ? u.accessLevel : defaultAccessLevel(role),
     active: u.active !== false,
     sessionVersion: Number.isSafeInteger(u.sessionVersion) && u.sessionVersion > 0 ? u.sessionVersion : 1,
     // Fail-closed: sem escopo explícito, só visão total (dono/CEO/diretor/C-Level)
@@ -105,7 +111,7 @@ export const canExport = (u) => Boolean(u) && u.active !== false && ["admin","co
 export const canEditData = (u) => canManageAccounts(u);
 export function canCreateAccessLevel(actor, level) {
   if (!canManageAccounts(actor)) return false;
-  if (normalizeCorporateUser(actor).accessLevel === "admin") return Boolean(ACCESS_LEVELS[level]);
+  if (normalizeCorporateUser(actor).accessLevel === "admin") return Object.hasOwn(ACCESS_LEVELS, level);
   return ["exporter","viewer","production"].includes(level);
 }
 
@@ -115,7 +121,7 @@ export function parseCorporateUsers(raw) {
   try {
     const list = JSON.parse(raw);
     if (!Array.isArray(list)) return [];
-    return dedupeCorporateUsers(list.filter((u) => u?.id && u?.name && u?.email && u?.passwordHash && CORPORATE_ROLES[u.role])
+    return dedupeCorporateUsers(list.filter((u) => u?.id && u?.name && u?.email && u?.passwordHash && Object.hasOwn(CORPORATE_ROLES, u.role))
       .map((u) => normalizeCorporateUser({
         id: String(u.id), name: String(u.name), email: String(u.email).toLowerCase(),
         role: u.role, roleLabel: CORPORATE_ROLES[u.role],
@@ -144,13 +150,16 @@ export function createSessionToken(user, secret, ttlMs = 8 * 60 * 60 * 1000, now
 }
 export function verifySessionToken(token, secret, users, now = Date.now()) {
   if (!token || !secret) return null;
-  const [payload, sig] = String(token).split(".");
+  const parts = String(token).split(".");
+  if (parts.length !== 2) return null;
+  const [payload, sig] = parts;
   if (!payload || !sig) return null;
   const expected = createHmac("sha256", secret).update(payload).digest("base64url");
   if (!safeEqual(sig, expected)) return null;
   try {
     const data = JSON.parse(Buffer.from(payload, "base64url").toString("utf8"));
-    if (data.exp <= now) return null;
+    if (typeof data.sub !== "string" || !Number.isFinite(data.exp) || data.exp <= now) return null;
+    if (Number.isFinite(data.iat) && data.iat > now + 60_000) return null;
     const user = dedupeCorporateUsers(users).find((u) => u.id === data.sub);
     // Revogação: subir sessionVersion da conta invalida toda sessão antiga
     // na hora, mesmo com assinatura e validade corretas. Token sem sv
@@ -186,8 +195,8 @@ export function validateAccountInput(input, { actor = null, existing = [], known
   const email = String(input?.email || "").trim().toLowerCase();
   if (String(input?.name || "").trim().length < 2) return "name_required";
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return "email_invalid";
-  if (!CORPORATE_ROLES[input?.role]) return "role_invalid";
-  if (!ACCESS_LEVELS[input?.accessLevel]) return "access_level_invalid";
+  if (!Object.hasOwn(CORPORATE_ROLES, input?.role)) return "role_invalid";
+  if (!Object.hasOwn(ACCESS_LEVELS, input?.accessLevel)) return "access_level_invalid";
   if (actor && !canCreateAccessLevel(actor, input.accessLevel)) return "forbidden_access_level";
   if (actor) {
     const a = normalizeCorporateUser(actor);

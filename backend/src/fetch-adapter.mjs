@@ -42,7 +42,7 @@ export async function handleFetch(request) {
     method: request.method,
     url: url.pathname + url.search,
     headers,
-    socket: { remoteAddress: headers["x-forwarded-for"]?.split(",")[0]?.trim() || "vercel" },
+    socket: { remoteAddress: "vercel" }, // IP real sai de clientIp (x-real-ip/último XFF), nunca do 1º XFF forjável
     async *[Symbol.asyncIterator]() { if (body?.length) yield body; },
   };
   let status = 200;
