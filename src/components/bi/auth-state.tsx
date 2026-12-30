@@ -92,6 +92,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 function LoginScreen({ onLogin }: { onLogin: (u: CorporateUser) => void }) {
   const [email, setEmail] = useState(PRIMARY_OWNER_EMAIL);
   const [password, setPassword] = useState("");
+  const [totp, setTotp] = useState("");
+  const [needsMfa, setNeedsMfa] = useState(false);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [tab, setTab] = useState<"entrar" | "criar">("entrar");
@@ -130,7 +132,7 @@ function LoginScreen({ onLogin }: { onLogin: (u: CorporateUser) => void }) {
         method: "POST",
         credentials: "include",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ email, password }),
+        body: JSON.stringify({ email, password, totp: totp.trim() || undefined }),
       });
       const data = await res.json().catch(() => ({}));
       if (res.status === 409 || data.error === "owner_account_required") {
@@ -140,6 +142,10 @@ function LoginScreen({ onLogin }: { onLogin: (u: CorporateUser) => void }) {
       if (res.status === 429 || data.error === "login_locked") {
         const minutes = Math.max(1, Math.ceil(Number(data.retryAfterSeconds || 900) / 60));
         throw new Error(`login_locked:${minutes}`);
+      }
+      if (data.error === "mfa_required" || data.error === "mfa_invalid") {
+        setNeedsMfa(true);
+        throw new Error(data.error);
       }
       if (res.status === 503) throw new Error("not_configured");
       if (!res.ok || !data.user) throw new Error("invalid");
@@ -152,7 +158,11 @@ function LoginScreen({ onLogin }: { onLogin: (u: CorporateUser) => void }) {
             ? "Login real ainda não configurado no servidor. Confira as variáveis seguras na Vercel."
             : err instanceof Error && err.message.startsWith("login_locked:")
               ? `Muitas tentativas. Por segurança, aguarde ${err.message.split(":")[1]} min e tente de novo. Se não foi você, avise o administrador da sua empresa.`
-              : "E-mail ou senha inválidos. Confira e tente de novo.",
+              : err instanceof Error && err.message === "mfa_required"
+                ? "Senha certa. Agora informe o código de 6 dígitos do seu aplicativo autenticador."
+                : err instanceof Error && err.message === "mfa_invalid"
+                  ? "Código do autenticador inválido. Confira o código atual e tente de novo."
+                  : "E-mail ou senha inválidos. Confira e tente de novo.",
       );
     } finally {
       setLoading(false);
@@ -380,6 +390,22 @@ function LoginScreen({ onLogin }: { onLogin: (u: CorporateUser) => void }) {
                 placeholder="Sua senha individual"
                 className="mt-1"
               />
+              {needsMfa && (
+                <>
+                  <label className="mt-3 block text-sm font-medium" htmlFor="login-totp">
+                    Código do autenticador
+                  </label>
+                  <Input
+                    id="login-totp"
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
+                    value={totp}
+                    onChange={(e) => setTotp(e.target.value)}
+                    placeholder="6 dígitos ou código de recuperação"
+                    className="mt-1"
+                  />
+                </>
+              )}
               {error && (
                 <p
                   role="alert"
@@ -393,7 +419,9 @@ function LoginScreen({ onLogin }: { onLogin: (u: CorporateUser) => void }) {
               </Button>
               <p className="mt-3 flex gap-2 text-xs text-muted-foreground">
                 <ShieldCheck className="h-4 w-4 shrink-0 text-primary" /> Senha nunca fica no
-                código. Produção valida no back-end com hash e sessão segura.
+                código. Produção valida no back-end com hash e sessão segura.{" "}
+                <a className="underline" href="privacidade.html">Privacidade</a> ·{" "}
+                <a className="underline" href="termos.html">Termos</a>
               </p>
             </form>
           )}

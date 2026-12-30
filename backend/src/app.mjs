@@ -6,8 +6,13 @@ import {
   fetchUserInfo,
   revokeToken,
 } from "./linkedin.mjs";
+import { createHmac } from "node:crypto";
 import {
   LoginGuard,
+  generateRecoveryCodes,
+  generateTotpSecret,
+  hashRecoveryCode,
+  verifyTotp,
   RateLimiter,
   SECURITY_HEADERS,
   authenticate,
@@ -58,6 +63,37 @@ export function createHandler({ config, store, fetchImpl = fetch }) {
   const limiter = new RateLimiter({ limit: 60, windowMs: 60_000 });
   const authLimiter = new RateLimiter({ limit: 10, windowMs: 60_000 });
   const loginGuard = new LoginGuard();
+  // Contador compartilhado (KV em produção): bloqueio vale entre instâncias.
+  // Chave anonimizada por HMAC: e-mail/IP não vão em texto puro ao KV.
+  const guardId = (kind, email, ip) => createHmac("sha256", config.sessionSecret || "sinal").update(`${kind}:${String(email||"").trim().toLowerCase()}:${kind==="pair"?ip:""}`).digest("hex");
+  async function sharedGuardCheck(email, ip) {
+    const local = loginGuard.check(email, ip);
+    if (!local.ok || !store.loginGuardState) return local;
+    try {
+      const now = Date.now();
+      const [pair, account] = await Promise.all([store.loginGuardState(guardId("pair", email, ip)), store.loginGuardState(guardId("account", email, ip))]);
+      const lockedUntil = Math.max(pair?.lockedUntil || 0, account?.lockedUntil || 0);
+      return lockedUntil > now ? { ok: false, retryAfterSeconds: Math.ceil((lockedUntil - now) / 1000) } : { ok: true, retryAfterSeconds: 0 };
+    } catch { return local; } // KV fora do ar: camada em memória continua
+  }
+  async function sharedGuardFailure(email, ip) {
+    const local = loginGuard.recordFailure(email, ip);
+    if (!store.loginGuardFailure) return local;
+    try {
+      const opts = { windowMs: 15 * 60_000, lockMs: 15 * 60_000 };
+      const [pair, account] = await Promise.all([
+        store.loginGuardFailure(guardId("pair", email, ip), { ...opts, limit: 5 }),
+        store.loginGuardFailure(guardId("account", email, ip), { ...opts, limit: 20 }),
+      ]);
+      const now = Date.now();
+      const lockedUntil = Math.max(pair?.lockedUntil || 0, account?.lockedUntil || 0, local.ok ? 0 : now + local.retryAfterSeconds * 1000);
+      return lockedUntil > now ? { ok: false, retryAfterSeconds: Math.ceil((lockedUntil - now) / 1000) } : { ok: true, retryAfterSeconds: 0 };
+    } catch { return local; }
+  }
+  async function sharedGuardSuccess(email, ip) {
+    loginGuard.recordSuccess(email, ip);
+    try { await store.loginGuardClear?.(guardId("pair", email, ip)); } catch {}
+  }
   let syncInFlight = null;
   // Segredo do state OAuth: reusa segredos do ambiente, nunca valor no código.
   const stateSecret = config.sessionSecret || config.adminApiKey; // nunca reusar chave de criptografia de token
@@ -255,19 +291,43 @@ export function createHandler({ config, store, fetchImpl = fetch }) {
         if (!(await allCorporateUsers()).length) return fail(req, res, 409, "owner_account_required");
         const body = await readBody(req).catch(() => null);
         if (!body?.email || !body?.password) return fail(req, res, 400, "email_password_required");
-        const guard = loginGuard.check(body.email, ip);
+        const guard = await sharedGuardCheck(body.email, ip);
         if (!guard.ok) {
           log("warn", "login corporativo bloqueado por tentativas", { ip });
           return send(req, res, 429, { ok: false, error: "login_locked", retryAfterSeconds: guard.retryAfterSeconds }, { "retry-after": String(guard.retryAfterSeconds) });
         }
         const user = authenticateCorporateUser(await allCorporateUsers(), body.email, body.password);
         if (!user) {
-          const after = loginGuard.recordFailure(body.email, ip);
+          const after = await sharedGuardFailure(body.email, ip);
           log("warn", "login corporativo recusado", { ip });
           if (!after.ok) return send(req, res, 429, { ok: false, error: "login_locked", retryAfterSeconds: after.retryAfterSeconds }, { "retry-after": String(after.retryAfterSeconds) });
           return fail(req, res, 401, "invalid_credentials");
         }
-        loginGuard.recordSuccess(body.email, ip);
+        // MFA: senha certa não basta quando o autenticador está ativo.
+        // Código de recuperação vale uma vez e é apagado ao usar.
+        if (user.mfaEnabled === true) {
+          const code = String(body.totp || body.mfaCode || "").trim();
+          let mfaOk = false;
+          if (code && user.mfaSecretEnc && store.decrypt) {
+            try { mfaOk = verifyTotp(store.decrypt(user.mfaSecretEnc), code); } catch { mfaOk = false; }
+          }
+          if (!mfaOk && code && Array.isArray(user.mfaRecoveryHashes)) {
+            const hash = hashRecoveryCode(code);
+            if (user.mfaRecoveryHashes.includes(hash)) {
+              mfaOk = true;
+              await saveStoredAccount({ ...user, mfaRecoveryHashes: user.mfaRecoveryHashes.filter((h) => h !== hash) });
+              log("warn", "codigo de recuperacao MFA usado", { user: user.id });
+            }
+          }
+          if (!mfaOk) {
+            if (code) {
+              const after = await sharedGuardFailure(body.email, ip);
+              if (!after.ok) return send(req, res, 429, { ok: false, error: "login_locked", retryAfterSeconds: after.retryAfterSeconds }, { "retry-after": String(after.retryAfterSeconds) });
+            }
+            return fail(req, res, 401, code ? "mfa_invalid" : "mfa_required");
+          }
+        }
+        await sharedGuardSuccess(body.email, ip);
         const token = createSessionToken(user, config.sessionSecret);
         log("info", "login corporativo", { user: user.id, role: user.role });
         return send(req, res, 200, { ok: true, user: publicUser(user) }, { "set-cookie": sessionCookie(token) });
@@ -279,6 +339,66 @@ export function createHandler({ config, store, fetchImpl = fetch }) {
         const user = await sessionUser(req);
         if (!user) return fail(req, res, 401, "unauthorized");
         return send(req, res, 200, { ok: true, user: publicUser(user) });
+      }
+
+      // Exclusão da própria conta (exigência das lojas): senha + confirmação
+      // escrita + código MFA quando ativo. Apaga a conta guardada no servidor.
+      if (req.method === "POST" && path === "/auth/delete-account") {
+        const user = await sessionUser(req);
+        if (!user) return fail(req, res, 401, "unauthorized");
+        const body = await readBody(req).catch(() => null);
+        if (String(body?.confirm || "") !== "EXCLUIR") return fail(req, res, 400, "delete_confirm_required");
+        const passwordOk = authenticateCorporateUser(await allCorporateUsers(), user.email, body?.password || "")?.id === user.id;
+        let codeOk = user.mfaEnabled !== true;
+        if (!codeOk && user.mfaSecretEnc && store.decrypt) { try { codeOk = verifyTotp(store.decrypt(user.mfaSecretEnc), body?.code); } catch {} }
+        if (!passwordOk || !codeOk) return fail(req, res, 401, "delete_invalid");
+        const stored = store.loadAccounts ? await store.loadAccounts() : [];
+        if (store.saveAccounts) await store.saveAccounts(stored.filter((u) => u.id !== user.id && !(isOwnerEmail(user.email) && isOwnerEmail(u.email))));
+        log("warn", "conta excluida pelo proprio usuario", { user: user.id });
+        return send(req, res, 200, { ok: true, deleted: true }, { "set-cookie": clearSessionCookie });
+      }
+
+      // MFA por autenticador (grátis): ativar exige sessão + código válido;
+      // segredo fica criptografado no servidor e só aparece uma vez no setup.
+      if (req.method === "POST" && path === "/auth/mfa/setup") {
+        const user = await sessionUser(req);
+        if (!user) return fail(req, res, 401, "unauthorized");
+        if (!store.encrypt) return fail(req, res, 503, "mfa_not_configured");
+        await readBody(req).catch(() => ({}));
+        const secret = generateTotpSecret();
+        await saveStoredAccount({ ...user, mfaPendingSecretEnc: store.encrypt(secret) });
+        const label = encodeURIComponent(`Sinal:${user.email}`);
+        return send(req, res, 200, { ok: true, secret, otpauthUrl: `otpauth://totp/${label}?secret=${secret}&issuer=Sinal&digits=6&period=30` });
+      }
+      if (req.method === "POST" && path === "/auth/mfa/enable") {
+        const user = await sessionUser(req);
+        if (!user) return fail(req, res, 401, "unauthorized");
+        const body = await readBody(req).catch(() => null);
+        if (!user.mfaPendingSecretEnc || !store.decrypt) return fail(req, res, 409, "mfa_setup_required");
+        let secret = null;
+        try { secret = store.decrypt(user.mfaPendingSecretEnc); } catch { return fail(req, res, 503, "mfa_not_configured"); }
+        if (!verifyTotp(secret, body?.code)) return fail(req, res, 401, "mfa_invalid");
+        const recoveryCodes = generateRecoveryCodes();
+        const next = { ...user, mfaEnabled: true, mfaSecretEnc: user.mfaPendingSecretEnc, mfaRecoveryHashes: recoveryCodes.map(hashRecoveryCode), sessionVersion: (user.sessionVersion || 1) + 1 };
+        delete next.mfaPendingSecretEnc;
+        await saveStoredAccount(next);
+        log("info", "MFA ativado", { user: user.id });
+        // Sessões antigas morrem; esta sessão continua com cookie novo.
+        return send(req, res, 200, { ok: true, recoveryCodes, user: publicUser(next) }, { "set-cookie": sessionCookie(createSessionToken(next, config.sessionSecret)) });
+      }
+      if (req.method === "POST" && path === "/auth/mfa/disable") {
+        const user = await sessionUser(req);
+        if (!user) return fail(req, res, 401, "unauthorized");
+        const body = await readBody(req).catch(() => null);
+        const passwordOk = authenticateCorporateUser(await allCorporateUsers(), user.email, body?.password || "")?.id === user.id;
+        let codeOk = false;
+        if (user.mfaSecretEnc && store.decrypt) { try { codeOk = verifyTotp(store.decrypt(user.mfaSecretEnc), body?.code); } catch {} }
+        if (!passwordOk || !codeOk) return fail(req, res, 401, "mfa_disable_invalid");
+        const next = { ...user, mfaEnabled: false, sessionVersion: (user.sessionVersion || 1) + 1 };
+        delete next.mfaSecretEnc; delete next.mfaPendingSecretEnc; delete next.mfaRecoveryHashes;
+        await saveStoredAccount(next);
+        log("warn", "MFA desativado", { user: user.id });
+        return send(req, res, 200, { ok: true, user: publicUser(next) }, { "set-cookie": sessionCookie(createSessionToken(next, config.sessionSecret)) });
       }
 
       // Criar conta da holding: primeira conta (administrador) só quando ainda

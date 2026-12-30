@@ -1,0 +1,4 @@
+Contact: mailto:micheleto.ux@outlook.com
+Preferred-Languages: pt-BR, en
+Canonical: https://sinal-tawny.vercel.app/.well-known/security.txt
+Policy: https://sinal-tawny.vercel.app/privacidade.html

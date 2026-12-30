@@ -56,6 +56,7 @@ export interface CorporateUser {
   /** Canais/seções visíveis. ["*"] = tudo. Gestor de canal: só o canal dele. */
   channels: string[];
   mode: "api" | "presentation";
+  mfaEnabled?: boolean;
 }
 
 export const ROLE_LABELS: Record<CorporateRole, string> = {

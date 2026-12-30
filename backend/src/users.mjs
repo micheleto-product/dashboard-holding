@@ -126,7 +126,7 @@ export function parseCorporateUsers(raw) {
   } catch { return []; }
 }
 
-export const publicUser = (u) => { const n = normalizeCorporateUser(u); return { id: n.id, name: n.name, email: n.email, role: n.role, roleLabel: n.roleLabel || CORPORATE_ROLES[n.role], holdingId: n.holdingId, holdingName: n.holdingName, accessLevel: n.accessLevel, active: n.active, brands: n.brands, channels: n.channels }; };
+export const publicUser = (u) => { const n = normalizeCorporateUser(u); return { id: n.id, name: n.name, email: n.email, role: n.role, roleLabel: n.roleLabel || CORPORATE_ROLES[n.role], holdingId: n.holdingId, holdingName: n.holdingName, accessLevel: n.accessLevel, active: n.active, mfaEnabled: n.mfaEnabled === true, brands: n.brands, channels: n.channels }; };
 
 export function authenticateCorporateUser(users, email, password) {
   const user = dedupeCorporateUsers(users).find((u) => safeEqual(u.email, canonicalAccountEmail(email)));

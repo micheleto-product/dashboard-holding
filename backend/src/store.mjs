@@ -161,6 +161,31 @@ export class Store {
     return list.slice(-Math.min(limit, 500));
   }
 
+  /** Bloqueio de login compartilhado: estado por chave já anonimizada (HMAC). */
+  async loginGuardState(id) {
+    let all = {};
+    try { all = this.#readJson("login-guard.json", {}); } catch { all = {}; }
+    return all && typeof all === "object" && !Array.isArray(all) ? all[id] || null : null;
+  }
+  async loginGuardFailure(id, { limit, windowMs, lockMs }, now = Date.now()) {
+    let all = {};
+    try { all = this.#readJson("login-guard.json", {}); } catch { all = {}; }
+    if (!all || typeof all !== "object" || Array.isArray(all)) all = {};
+    for (const [k, v] of Object.entries(all)) if (!v || (v.lockedUntil <= now && now - v.start >= windowMs)) delete all[k];
+    let e = all[id];
+    if (!e || (now - e.start >= windowMs && e.lockedUntil <= now)) e = { start: now, failures: 0, lockedUntil: 0 };
+    e.failures += 1;
+    if (e.failures >= limit) e.lockedUntil = now + lockMs;
+    all[id] = e;
+    this.#writeJson("login-guard.json", all);
+    return e;
+  }
+  async loginGuardClear(id) {
+    let all = {};
+    try { all = this.#readJson("login-guard.json", {}); } catch { all = {}; }
+    if (all && typeof all === "object" && !Array.isArray(all)) { delete all[id]; this.#writeJson("login-guard.json", all); }
+  }
+
   /** Zera só os snapshots da empresa pedida; outras empresas ficam intactas. */
   async clearSnapshots(brand) {
     let all = {};
@@ -249,6 +274,21 @@ export class KvStore extends Store {
   }
   async latestSnapshot(brand) { let all={}; try { all = await this.#get("snapshots", {}); } catch { return null; } const list = all[brand] || []; return list.length ? list[list.length - 1] : null; }
   async snapshotHistory(brand, limit = 50) { let all={}; try { all = await this.#get("snapshots", {}); } catch { return []; } const list = all[brand] || []; return list.slice(-Math.min(limit, 500)); }
+  /** Bloqueio de login no KV: atômico via Lua, com expiração; vale entre instâncias. */
+  async loginGuardState(id) {
+    const raw = await this.#command(["GET", `sinal:login-guard:${id}`]);
+    if (raw == null) return null;
+    const [start, failures, lockedUntil] = String(raw).split(":").map(Number);
+    return Number.isFinite(lockedUntil) ? { start, failures, lockedUntil } : null;
+  }
+  async loginGuardFailure(id, { limit, windowMs, lockMs }, now = Date.now()) {
+    const script = `local raw=redis.call('GET',KEYS[1]); local now=tonumber(ARGV[1]); local limit=tonumber(ARGV[2]); local window=tonumber(ARGV[3]); local lock=tonumber(ARGV[4]); local start=now; local failures=0; local locked=0; if raw then local s,f,l=string.match(raw,'(%d+):(%d+):(%d+)'); if s then start=tonumber(s); failures=tonumber(f); locked=tonumber(l); if now-start>=window and locked<=now then start=now; failures=0; locked=0 end end end; failures=failures+1; if failures>=limit then locked=now+lock end; local ttl=math.max(window, locked-now); redis.call('SET',KEYS[1],start..':'..failures..':'..locked,'PX',ttl); return start..':'..failures..':'..locked`;
+    const raw = await this.#command(["EVAL", script, 1, `sinal:login-guard:${id}`, now, limit, windowMs, lockMs]);
+    const [start, failures, lockedUntil] = String(raw).split(":").map(Number);
+    return { start, failures, lockedUntil };
+  }
+  async loginGuardClear(id) { await this.#command(["DEL", `sinal:login-guard:${id}`]); }
+
   /** Zera só os snapshots da empresa pedida; outras empresas ficam intactas. */
   async clearSnapshots(brand) {
     let all = {};

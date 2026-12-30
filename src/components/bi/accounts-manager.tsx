@@ -43,6 +43,53 @@ function toggle(list: string[], value: string): string[] {
     : [...withoutAll, value];
 }
 
+function MfaPanel() {
+  const { user } = useAuth();
+  const [secret, setSecret] = useState("");
+  const [code, setCode] = useState("");
+  const [password, setPassword] = useState("");
+  const [recovery, setRecovery] = useState<string[]>([]);
+  const [msg, setMsg] = useState("");
+  const [enabled, setEnabled] = useState(Boolean(user?.mfaEnabled));
+  const [confirmDelete, setConfirmDelete] = useState("");
+  if (!user || user.mode !== "api" || !SINAL_API_URL) return null;
+  async function call(path: string, body: object) {
+    const r = await fetch(`${SINAL_API_URL}${path}`, { method: "POST", credentials: "include", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+    return { ok: r.ok, data: await r.json().catch(() => ({})) };
+  }
+  return (
+    <Panel title="Verificação em duas etapas (MFA)" subtitle="Aplicativo autenticador gratuito, sem custo. Protege sua conta mesmo se a senha vazar.">
+      <div className="grid gap-3 text-sm">
+        <p>{enabled ? "Ativa nesta conta. No login, além da senha, o Sinal pede o código do autenticador." : "Ainda não ativa nesta conta. Recomendado para Dono, CEO e Diretor de Marketing."}</p>
+        {!enabled && !secret && <Button type="button" className="w-fit" onClick={async () => { const r = await call("/auth/mfa/setup", {}); if (r.ok) { setSecret(r.data.secret); setMsg("Adicione esta chave no seu autenticador (Google Authenticator, Microsoft Authenticator ou similar) e confirme com o código de 6 dígitos."); } else setMsg("Não foi possível iniciar agora. Tente de novo."); }}>Ativar com autenticador</Button>}
+        {!enabled && secret && (<>
+          <p className="break-all rounded-lg border bg-card p-3 font-mono text-xs">{secret}</p>
+          <div className="flex flex-wrap gap-2">
+            <Input aria-label="Código do autenticador" inputMode="numeric" autoComplete="one-time-code" value={code} onChange={(e) => setCode(e.target.value)} placeholder="Código de 6 dígitos" className="max-w-52" />
+            <Button type="button" onClick={async () => { const r = await call("/auth/mfa/enable", { code }); if (r.ok) { setEnabled(true); setSecret(""); setRecovery(r.data.recoveryCodes || []); setMsg("MFA ativa. Guarde os códigos de recuperação abaixo em lugar seguro: cada um vale uma vez e não aparece de novo."); } else setMsg("Código inválido. Confira o código atual do autenticador."); }}>Confirmar e ativar</Button>
+          </div>
+        </>)}
+        {recovery.length > 0 && <p className="rounded-lg border bg-card p-3 font-mono text-xs">{recovery.join("  ")}</p>}
+        {enabled && (<div className="flex flex-wrap gap-2">
+          <Input aria-label="Sua senha" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Sua senha" className="max-w-52" />
+          <Input aria-label="Código do autenticador" inputMode="numeric" autoComplete="one-time-code" value={code} onChange={(e) => setCode(e.target.value)} placeholder="Código de 6 dígitos" className="max-w-52" />
+          <Button type="button" variant="outline" onClick={async () => { const r = await call("/auth/mfa/disable", { password, code }); if (r.ok) { setEnabled(false); setRecovery([]); setMsg("MFA desativada nesta conta."); } else setMsg("Senha ou código inválido. MFA continua ativa."); }}>Desativar MFA</Button>
+        </div>)}
+        {msg && <p role="status" className="rounded-lg bg-primary/10 p-3">{msg}</p>}
+        <div className="border-t pt-3">
+          <p className="font-medium">Excluir minha conta</p>
+          <p className="text-muted-foreground">Apaga sua conta do servidor e encerra a sessão. Para confirmar, informe sua senha{enabled ? ", o código do autenticador" : ""} e digite EXCLUIR.</p>
+          <div className="mt-2 flex flex-wrap gap-2">
+            <Input aria-label="Digite EXCLUIR para confirmar" value={confirmDelete} onChange={(e) => setConfirmDelete(e.target.value)} placeholder="EXCLUIR" className="max-w-40" />
+            <Button type="button" variant="outline" onClick={async () => { const r = await call("/auth/delete-account", { password, code, confirm: confirmDelete }); if (r.ok) { setMsg("Conta excluída. Você será desconectado."); window.location.reload(); } else setMsg("Não foi possível excluir: confira senha, código e a palavra EXCLUIR."); }}>Excluir minha conta</Button>
+          </div>
+          <p className="mt-2 text-xs text-muted-foreground"><a className="underline" href="privacidade.html">Privacidade</a> · <a className="underline" href="termos.html">Termos</a> · <a className="underline" href="exclusao-de-conta.html">Exclusão de conta</a></p>
+        </div>
+      </div>
+    </Panel>
+  );
+}
+
 export function AccountsManager() {
   const { user } = useAuth();
   const [localAccounts, setLocalAccounts] = useState<CorporateUser[]>([]);
@@ -244,6 +291,7 @@ export function AccountsManager() {
         }
       />
 
+      <MfaPanel />
       {user.mode === "api" && !apiAccounts && (
         <p role="status" className="rounded-lg border bg-card p-4 text-sm">
           {apiError

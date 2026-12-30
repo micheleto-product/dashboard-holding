@@ -180,3 +180,41 @@ export class LoginGuard {
     this.entries.delete(`pair:${key}:${ip}`);
   }
 }
+
+/** MFA por aplicativo autenticador (TOTP RFC 6238, sem custo). Segredo
+ * base32 de 160 bits; código de 6 dígitos a cada 30s, janela ±1 passo.
+ * Comparação em tempo constante; código fora da janela nunca entra. */
+const B32 = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+export function base32Encode(buf) {
+  let bits = 0, value = 0, out = "";
+  for (const byte of buf) { value = (value << 8) | byte; bits += 8; while (bits >= 5) { out += B32[(value >>> (bits - 5)) & 31]; bits -= 5; } }
+  if (bits > 0) out += B32[(value << (5 - bits)) & 31];
+  return out;
+}
+export function base32Decode(text) {
+  const clean = String(text || "").toUpperCase().replace(/[^A-Z2-7]/g, "");
+  let bits = 0, value = 0; const out = [];
+  for (const ch of clean) { value = (value << 5) | B32.indexOf(ch); bits += 5; if (bits >= 8) { out.push((value >>> (bits - 8)) & 255); bits -= 8; } }
+  return Buffer.from(out);
+}
+export const generateTotpSecret = () => base32Encode(randomBytes(20));
+export function totpCode(secret, now = Date.now(), stepSeconds = 30) {
+  const counter = Math.floor(now / 1000 / stepSeconds);
+  const msg = Buffer.alloc(8); msg.writeBigUInt64BE(BigInt(counter));
+  const digest = createHmac("sha1", base32Decode(secret)).update(msg).digest();
+  const offset = digest[digest.length - 1] & 15;
+  const binary = ((digest[offset] & 127) << 24) | (digest[offset + 1] << 16) | (digest[offset + 2] << 8) | digest[offset + 3];
+  return String(binary % 1_000_000).padStart(6, "0");
+}
+export function verifyTotp(secret, code, now = Date.now()) {
+  const given = String(code || "").replace(/\s/g, "");
+  if (!secret || !/^\d{6}$/.test(given)) return false;
+  return [-30_000, 0, 30_000].some((delta) => safeEqual(given, totpCode(secret, now + delta)));
+}
+export const hashRecoveryCode = (code) => createHash("sha256").update(String(code || "").toUpperCase().replace(/[^A-Z0-9]/g, "")).digest("hex");
+export function generateRecoveryCodes(count = 8) {
+  return Array.from({ length: count }, () => {
+    const raw = randomBytes(5).toString("hex").toUpperCase();
+    return `${raw.slice(0, 5)}-${raw.slice(5)}`;
+  });
+}

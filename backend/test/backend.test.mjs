@@ -667,3 +667,54 @@ test("conectar LinkedIn em um toque pela sessão do Sinal, retorno vinculado", a
     await login("guilherme@empresa.com", "senha-teste-forte-42");
   });
 });
+
+test("MFA TOTP: ativar, login exige código, recuperação vale uma vez", async () => {
+  const { totpCode, verifyTotp, generateTotpSecret } = await import("../src/security.mjs");
+  const secret = generateTotpSecret();
+  assert.equal(verifyTotp(secret, totpCode(secret)), true);
+  assert.equal(verifyTotp(secret, "12345"), false);
+  const users = [{ id: "dono-mfa", name: "Dono MFA", email: "dono@empresa.com", role: "owner", brands: ["*"], passwordHash: hashPassword("senha-forte-mfa-123") }];
+  const config = makeConfig({ SESSION_SECRET: "segredo-de-sessao-mfa-com-32-mais!!", CORPORATE_USERS_JSON: JSON.stringify(users) });
+  await withServer(config, fetch, async (base, store) => {
+    const login = (body) => fetch(`${base}/auth/login`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+    const first = await login({ email: "dono@empresa.com", password: "senha-forte-mfa-123" });
+    assert.equal(first.status, 200);
+    const cookie = first.headers.get("set-cookie").split(";")[0];
+    const setup = await fetch(`${base}/auth/mfa/setup`, { method: "POST", headers: { "content-type": "application/json", cookie }, body: "{}" });
+    assert.equal(setup.status, 200);
+    const setupData = await setup.json();
+    assert.ok(setupData.otpauthUrl.startsWith("otpauth://totp/"));
+    const wrongEnable = await fetch(`${base}/auth/mfa/enable`, { method: "POST", headers: { "content-type": "application/json", cookie }, body: JSON.stringify({ code: "000000" === totpCode(setupData.secret) ? "111111" : "000000" }) });
+    assert.equal(wrongEnable.status, 401);
+    const enable = await fetch(`${base}/auth/mfa/enable`, { method: "POST", headers: { "content-type": "application/json", cookie }, body: JSON.stringify({ code: totpCode(setupData.secret) }) });
+    assert.equal(enable.status, 200);
+    const enableData = await enable.json();
+    assert.equal(enableData.recoveryCodes.length, 8);
+    assert.equal(enableData.user.mfaEnabled, true);
+    assert.ok(!JSON.stringify(enableData).includes(setupData.secret));
+    const stored = await store.loadAccounts();
+    assert.ok(!JSON.stringify(stored).includes(setupData.secret)); // segredo só criptografado
+    const noCode = await login({ email: "dono@empresa.com", password: "senha-forte-mfa-123" });
+    assert.equal(noCode.status, 401);
+    assert.equal((await noCode.json()).error, "mfa_required");
+    const withCode = await login({ email: "dono@empresa.com", password: "senha-forte-mfa-123", totp: totpCode(setupData.secret) });
+    assert.equal(withCode.status, 200);
+    const recovery = enableData.recoveryCodes[0];
+    assert.equal((await login({ email: "dono@empresa.com", password: "senha-forte-mfa-123", totp: recovery })).status, 200);
+    assert.equal((await login({ email: "dono@empresa.com", password: "senha-forte-mfa-123", totp: recovery })).status, 401);
+  });
+});
+
+test("bloqueio de login compartilhado no armazenamento vale entre instâncias", async () => {
+  const config = makeConfig();
+  const a = new Store(config.dataDir, config.tokenEncryptionKey);
+  const b = new Store(config.dataDir, config.tokenEncryptionKey);
+  const opts = { limit: 3, windowMs: 60_000, lockMs: 60_000 };
+  await a.loginGuardFailure("chave-anonima", opts, 1000);
+  await b.loginGuardFailure("chave-anonima", opts, 2000);
+  const third = await a.loginGuardFailure("chave-anonima", opts, 3000);
+  assert.ok(third.lockedUntil > 3000);
+  assert.equal((await b.loginGuardState("chave-anonima")).failures, 3);
+  await b.loginGuardClear("chave-anonima");
+  assert.equal(await a.loginGuardState("chave-anonima"), null);
+});

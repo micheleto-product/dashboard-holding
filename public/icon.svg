@@ -1,17 +1,18 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 96 96" role="img" aria-labelledby="title desc">
-  <title id="title">Sinal, símbolo M de growth</title>
-  <desc id="desc">M em branco gelo sobre azul profundo #07182E, com subida em degradê do azul sinal #1D6FE0 ao verde leve #7FE3B1 e ponto verde no pico. Margem de segurança para ícone maskable.</desc>
+  <title id="title">Sinal</title>
+  <desc id="desc">Logo própria do Sinal: barras de sinal subindo em degradê do azul sinal #1D6FE0 ao verde leve #7FE3B1 sobre azul profundo #07182E, com ponto verde no pico. Margem de segurança para ícone maskable.</desc>
   <defs>
-    <linearGradient id="growth" gradientUnits="userSpaceOnUse" x1="48" y1="56" x2="72" y2="30">
+    <linearGradient id="sinal" gradientUnits="userSpaceOnUse" x1="26" y1="70" x2="70" y2="26">
       <stop offset="0" stop-color="#1D6FE0"/>
       <stop offset="1" stop-color="#7FE3B1"/>
     </linearGradient>
   </defs>
   <rect width="96" height="96" fill="#07182E"/>
-  <g fill="none" stroke-width="9" stroke-linecap="round" stroke-linejoin="round">
-    <path d="M24 68 V32 L48 56" stroke="#F4F8FC"/>
-    <path d="M48 56 L72 30" stroke="url(#growth)"/>
-    <path d="M72 30 V68" stroke="#F4F8FC"/>
+  <g fill="url(#sinal)">
+    <rect x="24" y="58" width="9" height="14" rx="4.5"/>
+    <rect x="38.5" y="47" width="9" height="25" rx="4.5"/>
+    <rect x="53" y="36" width="9" height="36" rx="4.5"/>
+    <rect x="67.5" y="25" width="9" height="47" rx="4.5" opacity="0.35"/>
   </g>
-  <circle cx="72" cy="30" r="6.2" fill="#7FE3B1"/>
+  <circle cx="72" cy="25" r="6.5" fill="#7FE3B1"/>
 </svg>

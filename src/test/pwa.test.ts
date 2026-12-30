@@ -29,7 +29,8 @@ describe("PWA do Sinal (instalável, lojas, offline honesto)", () => {
 
   it("ícone maskable usa a logo oficial clara sobre azul profundo, com margem", () => {
     expect(icon).toContain("#07182E");
-    expect(icon).toContain("#F4F8FC");
+    expect(icon).toContain("Logo própria do Sinal");
+    expect(icon).not.toContain("M de growth");
     expect(icon).toContain("#1D6FE0");
     expect(icon).toContain("#7FE3B1");
     expect(icon).toContain('viewBox="0 0 96 96"');
