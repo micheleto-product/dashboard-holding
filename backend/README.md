@@ -150,6 +150,21 @@ visualizações, curtidas, comentários e compartilhamentos vale só para os
 últimos vídeos lidos, não é total da conta. Desconectar revoga no TikTok
 e zera conexão e snapshots só daquela empresa.
 
+## CRM gratuito via webhook
+
+Sem ativação de plataforma e sem custo: em Conectar contas, expandir CRM
+e tocar Conectar gera o endereço do webhook da empresa e uma chave
+secreta que aparece uma única vez. Cole os dois no CRM ou na automação
+(HubSpot, Pipedrive, RD Station, n8n, Make etc.) como POST JSON com o
+cabeçalho `x-sinal-crm-token: <chave>` (ou assinatura
+`x-sinal-signature: sha256=<HMAC do corpo com a chave>`). Eventos:
+`lead_created`, `deal_created`, `deal_won` (com `amount` em reais) e
+`deal_lost`, sempre com um `id` único por evento para reenvio não contar
+duas vezes. A chave fica criptografada no servidor e nunca volta em
+status/métrica. Sem evento real, sem número: contador nunca recebido é
+Sem dado, não zero. Nova chave invalida a anterior mantendo os totais;
+desconectar apaga chave, totais e snapshots só daquela empresa.
+
 ## Endpoints
 
 | Método | Rota | Quem pode | O que faz |
@@ -182,6 +197,11 @@ e zera conexão e snapshots só daquela empresa.
 | POST | `/api/sync/tiktok` | admin/co-admin | renova o token se venceu e lê agora |
 | GET | `/api/metrics/tiktok?brand=...` | escopo da empresa | snapshot com fonte e hora |
 | POST | `/api/disconnect/tiktok` | admin/co-admin | revoga e zera a empresa |
+| POST | `/api/crm/connect` | admin/co-admin da empresa | gera endereço + chave secreta do webhook (uma vez) |
+| GET | `/api/crm/status?brand=...` | escopo da empresa | estado real, sem a chave |
+| GET | `/api/metrics/crm?brand=...` | escopo da empresa | totais reais com fonte e hora do último evento |
+| POST | `/api/crm/webhook?brand=...` | CRM com a chave ou assinatura HMAC | recebe evento de lead/negócio/receita |
+| POST | `/api/disconnect/crm` | admin/co-admin | apaga chave e zera a empresa |
 | POST | `/auth/holding` | primeira conta ou chave admin | cria holding + administrador |
 | POST | `/auth/login` | conta corporativa | login individual com sessão segura |
 | GET | `/api/accounts` | administrador/coadministrador | contas da mesma holding |

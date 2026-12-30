@@ -55,6 +55,7 @@ import {
   TIKTOK_SCOPES,
 } from "./tiktok.mjs";
 import { freshTikTokConnection, syncTikTok } from "./tiktok-sync.mjs";
+import { applyCrmEvent, crmSnapshot, generateCrmSecret, parseCrmEvent, verifyCrmWebhook } from "./crm.mjs";
 import {
   auditEntry,
   buildOptIn,
@@ -83,7 +84,7 @@ export function canonicalPath(path) {
   if (path === "/api/health") return "/health";
   if (path.startsWith("/api/auth/")) return path.slice(4);
   if (path.startsWith("/api/cron/")) return path.slice(4);
-  for (const alias of ["/accounts", "/status", "/metrics/", "/sync/", "/disconnect/", "/google/", "/meta/", "/tiktok/"]) {
+  for (const alias of ["/accounts", "/status", "/metrics/", "/sync/", "/disconnect/", "/google/", "/meta/", "/tiktok/", "/crm/"]) {
     if (path === alias.replace(/\/$/, "") || path.startsWith(alias)) return `/api${path}`;
   }
   return path;
@@ -255,7 +256,7 @@ export function createHandler({ config, store, fetchImpl = fetch }) {
 
       // CSRF defesa em profundidade: mutação com Origin diferente da origem
       // oficial é recusada, mesmo com cookie SameSite=Lax.
-      if (["POST", "PATCH", "PUT", "DELETE"].includes(req.method)) {
+      if (["POST", "PATCH", "PUT", "DELETE"].includes(req.method) && path !== "/api/crm/webhook" && path !== "/api/whatsapp/webhook") {
         const origin = req.headers.origin;
         if (origin && origin !== config.frontendOrigin) return fail(req, res, 403, "origin_not_allowed");
       }
@@ -1130,6 +1131,98 @@ export function createHandler({ config, store, fetchImpl = fetch }) {
         const snapshotsRemoved = await store.clearSnapshots(`tiktok:${brand}`);
         log("info", "tiktok desconectado e zerado pelo admin", { brand, revoked: String(revoked), snapshotsRemoved });
         return send(req, res, 200, { ok: true, connected: false, revoked, snapshotsRemoved, snapshot: null });
+      }
+
+
+      // CRM gratuito via webhook, por empresa: o admin gera a chave no
+      // Sinal, cola endereço + chave no CRM/automação e os eventos reais
+      // (lead, negócio criado/ganho/perdido, receita) entram autenticados.
+      // Sem evento, sem número: contador nunca recebido é Sem dado.
+      if (req.method === "POST" && path === "/api/crm/connect") {
+        const body = await readBody(req).catch(() => null);
+        const brand = googleBrand(body?.brand);
+        if (!brand) return fail(req, res, 400, "unknown_brand");
+        const actor = await requireActor(req, res, { adminOnly: true, brand });
+        if (!actor) return;
+        const previous = await store.loadProviderConnection("crm", brand).catch(() => null);
+        const secret = generateCrmSecret();
+        await store.saveProviderConnection("crm", brand, {
+          // accessToken é o campo criptografado em repouso do store.
+          accessToken: secret,
+          brand,
+          holdingId: actor.user?.holdingId || previous?.holdingId || null,
+          connectedBy: actor.user?.id || "api-admin",
+          connectedAt: previous?.connectedAt || new Date().toISOString(),
+          rotatedAt: previous ? new Date().toISOString() : null,
+          totals: previous?.totals || null,
+          seenEventIds: previous?.seenEventIds || [],
+          sourceName: previous?.sourceName || null,
+          lastEventAt: previous?.lastEventAt || null,
+        });
+        log("info", "crm webhook chave gerada pelo admin", { brand, rotated: String(Boolean(previous)) });
+        // A chave aparece só nesta resposta, para colar no CRM.
+        return send(req, res, 200, { ok: true, brand, connected: true, secret, webhookPath: `/crm/webhook?brand=${brand}` });
+      }
+
+      if (req.method === "GET" && path === "/api/crm/status") {
+        const brand = googleBrand(url.searchParams.get("brand"));
+        if (!brand) return fail(req, res, 400, "unknown_brand");
+        if (!(await requireActor(req, res, { brand }))) return;
+        const connection = await store.loadProviderConnection("crm", brand).catch(() => null);
+        return send(req, res, 200, {
+          ok: true, brand,
+          crm: {
+            configured: true,
+            connected: Boolean(connection?.accessToken),
+            sourceName: connection?.sourceName || null,
+            connectedAt: connection?.connectedAt || null,
+            lastEventAt: connection?.lastEventAt || null,
+          },
+        });
+      }
+
+      if (req.method === "GET" && path === "/api/metrics/crm") {
+        const brand = googleBrand(url.searchParams.get("brand"));
+        if (!brand) return fail(req, res, 400, "unknown_brand");
+        if (!(await requireActor(req, res, { brand }))) return;
+        const connection = await store.loadProviderConnection("crm", brand).catch(() => null);
+        const connected = Boolean(connection?.accessToken);
+        const snapshot = connected && connection.lastEventAt ? crmSnapshot(connection, brand) : null;
+        return send(req, res, 200, { ok: true, brand, connected, snapshot });
+      }
+
+      if (req.method === "POST" && path === "/api/disconnect/crm") {
+        const body = await readBody(req).catch(() => null);
+        const brand = googleBrand(body?.brand);
+        if (!brand) return fail(req, res, 400, "unknown_brand");
+        if (!(await requireActor(req, res, { adminOnly: true, brand }))) return;
+        await store.clearProviderConnection("crm", brand);
+        const snapshotsRemoved = await store.clearSnapshots(`crm:${brand}`);
+        log("info", "crm desconectado e zerado pelo admin", { brand, snapshotsRemoved });
+        return send(req, res, 200, { ok: true, connected: false, snapshotsRemoved, snapshot: null });
+      }
+
+      if (req.method === "POST" && path === "/api/crm/webhook") {
+        const brand = googleBrand(url.searchParams.get("brand"));
+        if (!brand) return fail(req, res, 400, "unknown_brand");
+        const connection = await store.loadProviderConnection("crm", brand).catch(() => null);
+        if (!connection?.accessToken) return fail(req, res, 503, "crm_not_connected");
+        const raw = await readRawBody(req).catch(() => null);
+        if (!raw) return fail(req, res, 413, "body_too_large");
+        if (!verifyCrmWebhook({ rawBody: raw, headers: req.headers, secret: connection.accessToken })) {
+          log("warn", "webhook crm recusado", { brand, ip });
+          return fail(req, res, 401, "invalid_crm_key");
+        }
+        let payload;
+        try { payload = JSON.parse(raw.toString("utf8")); } catch { return fail(req, res, 400, "invalid_json"); }
+        const event = parseCrmEvent(payload);
+        if (!event) return fail(req, res, 422, "unknown_crm_event");
+        const next = applyCrmEvent(connection, event);
+        if (!next) return send(req, res, 200, { ok: true, duplicate: true });
+        await store.saveProviderConnection("crm", brand, next);
+        await store.appendSnapshot(`crm:${brand}`, crmSnapshot(next, brand));
+        log("info", "evento crm recebido", { brand, type: event.type });
+        return send(req, res, 200, { ok: true, duplicate: false });
       }
 
       // WhatsApp Business Platform oficial (Meta Cloud API). Preparado e
