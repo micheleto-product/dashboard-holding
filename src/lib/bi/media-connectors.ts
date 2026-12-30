@@ -2,7 +2,7 @@ export const MEDIA_SECTION_IDS = ["facebook", "instagram", "linkedin", "tiktok"]
 
 export type MediaSectionId = (typeof MEDIA_SECTION_IDS)[number];
 
-/** Página de marca é demonstração, exceto LinkedIn real da Micheleto Growth. */
+/** Página de marca é demonstração, exceto LinkedIn da Micheleto Growth: sem dado até conectar. */
 export function isDemoSectionPage(brandId: string, sectionId: string): boolean {
   return !(sectionId === "linkedin" && brandId === LINKEDIN_CONNECTOR.brandId);
 }
@@ -11,66 +11,29 @@ export function isMediaSection(id: string): id is MediaSectionId {
 }
 
 /**
- * Estado honesto do conector LinkedIn no MVP.
+ * Estado honesto do LinkedIn na Micheleto Growth.
  *
- * O Sinal está preparado para receber o LinkedIn como canal separado, mas
- * ainda não lê a API oficial nem a conta de Guilherme. Até a autorização
- * OAuth oficial existir, a fonte real suportada é a importação universal
- * por CSV; a tela usa demonstração identificada. Nenhuma senha é pedida e
- * nenhuma automação de engajamento é feita.
+ * Reset de 30/12/2026, por ordem de Guilherme: a leitura manual anterior e
+ * qualquer snapshot exibido foram zerados para ele testar do zero no fluxo
+ * de conectar em um toque. Sem conexão oficial, sem número: nunca zero
+ * fingido, nunca demonstração nesta página e nunca senha pedida.
  */
 export const LINKEDIN_CONNECTOR = {
   id: "linkedin",
   brandId: "micheleto-growth",
   brandName: "Micheleto Growth",
   name: "LinkedIn",
-  statusLabel: "Dados reais lidos · atualização manual",
+  statusLabel: "Não conectado · sem dado",
   statusDetail:
-    "LinkedIn pessoal de Guilherme na Micheleto Growth; leitura real registrada, API oficial ainda não conectada",
-  currentSource: "Leitura real do LinkedIn em 15/12/2026 às 22:37",
+    "LinkedIn pessoal de Guilherme na Micheleto Growth, zerado para conectar do zero",
+  currentSource: "Nenhuma fonte conectada",
   demoNotice:
-    "Os números abaixo são dados reais lidos do LinkedIn e ficam na Micheleto Growth, não no Sinal. Demonstração não entra nesta página.",
+    "Sem número até conectar a conta oficial. Demonstração não entra nesta página.",
   nextStep:
-    "Próximo passo: autorizar o aplicativo do Sinal no LinkedIn via OAuth oficial para sincronizar automaticamente as métricas permitidas pela API.",
+    "Toque em Conectar, entre na tela oficial do LinkedIn, autorize e volte conectado.",
   safeguards: [
     "Sem pedir senha do LinkedIn",
     "Sem automação de curtidas, comentários, convites ou mensagens",
-    "Sem inventar impressões, seguidores ou engajamento reais",
+    "Desconectar revoga o acesso e zera os dados salvos desta conexão",
   ],
-} as const;
-
-/**
- * Leitura real do LinkedIn feita em 15/12/2026 às 22:37 (America/Sao_Paulo),
- * registrada na Micheleto Growth. Não é demonstração e não mistura com os
- * números de exemplo das outras empresas. Zeros são zeros reais lidos.
- * Atualização ainda manual; sincronização automática depende de OAuth oficial.
- */
-export const LINKEDIN_REAL_SNAPSHOT = {
-  readAtLabel: "15/12/2026 às 22:37",
-  profile: {
-    connections: 290,
-    followers: 293,
-    profileViews90d: 32,
-    postImpressions7d: 510,
-    searchAppearances: 7,
-  },
-  sinalPost: {
-    impressions: 188,
-    reactions: 0,
-    comments: 0,
-    shares: 0,
-    saves: 0,
-    sends: 0,
-    followersGained: 0,
-    profileViewsFromPost: 1,
-  },
-  companyPage: {
-    name: "Micheleto Company",
-    followers: 31,
-    searchAppearances7d: 7,
-    searchAppearancesChangePercent: -12.5,
-    newFollowers: 0,
-    impressions: 0,
-    visitors: 0,
-  },
 } as const;

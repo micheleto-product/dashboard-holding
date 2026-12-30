@@ -160,6 +160,17 @@ export class Store {
     const list = all[brand] || [];
     return list.slice(-Math.min(limit, 500));
   }
+
+  /** Zera só os snapshots da empresa pedida; outras empresas ficam intactas. */
+  async clearSnapshots(brand) {
+    let all = {};
+    try { all = this.#readJson("snapshots.json", {}); } catch { all = {}; }
+    if (!all || typeof all !== "object" || Array.isArray(all)) all = {};
+    const removed = Array.isArray(all[brand]) ? all[brand].length : 0;
+    delete all[brand];
+    this.#writeJson("snapshots.json", all);
+    return removed;
+  }
 }
 
 
@@ -238,6 +249,16 @@ export class KvStore extends Store {
   }
   async latestSnapshot(brand) { let all={}; try { all = await this.#get("snapshots", {}); } catch { return null; } const list = all[brand] || []; return list.length ? list[list.length - 1] : null; }
   async snapshotHistory(brand, limit = 50) { let all={}; try { all = await this.#get("snapshots", {}); } catch { return []; } const list = all[brand] || []; return list.slice(-Math.min(limit, 500)); }
+  /** Zera só os snapshots da empresa pedida; outras empresas ficam intactas. */
+  async clearSnapshots(brand) {
+    let all = {};
+    try { all = await this.#get("snapshots", {}); } catch { all = {}; }
+    if (!all || typeof all !== "object" || Array.isArray(all)) all = {};
+    const removed = Array.isArray(all[brand]) ? all[brand].length : 0;
+    delete all[brand];
+    await this.#set("snapshots", all);
+    return removed;
+  }
 }
 
 export function createStore(config, fetchImpl = fetch) {

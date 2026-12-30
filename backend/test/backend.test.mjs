@@ -597,7 +597,7 @@ test("conectar LinkedIn em um toque pela sessão do Sinal, retorno vinculado", a
     if (String(url).includes("/v2/userinfo")) return json({ sub: "1", name: "Guilherme Micheleto" });
     return json({ elements: [] });
   };
-  await withServer(config, fetchImpl, async (base) => {
+  await withServer(config, fetchImpl, async (base, store) => {
     const login = async (email, password) => {
       const res = await fetch(`${base}/auth/login`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email, password }) });
       assert.equal(res.status, 200);
@@ -632,12 +632,29 @@ test("conectar LinkedIn em um toque pela sessão do Sinal, retorno vinculado", a
     assert.equal(status.linkedin.connected, true);
     assert.equal(status.linkedin.memberName, "Guilherme Micheleto");
 
-    // Desconectar revoga no LinkedIn e limpa a conexão.
+    // Snapshot salvo da tentativa anterior e de outra empresa (intocável).
+    await store.appendSnapshot("micheleto-growth", { fetchedAt: new Date().toISOString(), source: "linkedin_api_official", metrics: { impressions: 188 } });
+    await store.appendSnapshot("sinal", { fetchedAt: new Date().toISOString(), source: "outra", metrics: { impressions: 7 } });
+
+    // Desconectar revoga no LinkedIn, limpa a conexão e zera o snapshot da
+    // Micheleto Growth, sem tocar em outra empresa nem na conta do Dono.
     const disc = await fetch(`${base}/api/disconnect/linkedin`, { method: "POST", headers: { cookie: dono, "content-type": "application/json" }, body: "{}" });
     assert.equal(disc.status, 200);
-    assert.equal((await disc.json()).revoked, true);
+    const discBody = await disc.json();
+    assert.equal(discBody.revoked, true);
+    assert.equal(discBody.connected, false);
+    assert.ok(discBody.snapshotsRemoved >= 1);
+    assert.equal(discBody.snapshot, null);
     assert.equal(revoked, true);
     const after = await (await fetch(`${base}/api/status`, { headers: { cookie: dono } })).json();
     assert.equal(after.linkedin.connected, false);
+    assert.equal(after.linkedin.memberName, null);
+    const metrics = await (await fetch(`${base}/api/metrics/linkedin?brand=micheleto-growth`, { headers: { cookie: dono } })).json();
+    assert.equal(metrics.connected, false);
+    assert.equal(metrics.snapshot, null);
+    assert.equal((await store.snapshotHistory("micheleto-growth")).length, 0);
+    assert.equal((await store.snapshotHistory("sinal")).length, 1);
+    // Dono continua entrando: reset não apaga a conta dele no Sinal.
+    await login("guilherme@empresa.com", "senha-teste-forte-42");
   });
 });

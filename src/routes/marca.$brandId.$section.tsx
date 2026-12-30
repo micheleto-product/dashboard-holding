@@ -14,7 +14,6 @@ import {
   isDemoSectionPage,
   isMediaSection,
   LINKEDIN_CONNECTOR,
-  LINKEDIN_REAL_SNAPSHOT,
 } from "@/lib/bi/media-connectors";
 import { Badge } from "@/components/ui/badge";
 import { useAuth } from "@/components/bi/auth-state";
@@ -132,7 +131,7 @@ function BrandSectionPage() {
       {sectionId === "linkedin" && brandId === LINKEDIN_CONNECTOR.brandId ? (
         <>
           <LinkedInConnect />
-          <LinkedInRealData />
+          <LinkedInEmptyState />
         </>
       ) : (
         <>
@@ -153,71 +152,17 @@ function BrandSectionPage() {
   );
 }
 
-function RealMetric({ label, value }: { label: string; value: string }) {
+function LinkedInEmptyState() {
   return (
-    <div className="min-w-0 rounded-lg border bg-card p-4">
-      <dt className="text-[11px] tracking-wide text-muted-foreground uppercase">{label}</dt>
-      <dd className="num mt-1 text-xl font-semibold break-words">{value}</dd>
-    </div>
-  );
-}
-
-function LinkedInRealData() {
-  const r = LINKEDIN_REAL_SNAPSHOT;
-  return (
-    <div className="space-y-4">
-      <Panel
-        title="Perfil pessoal · dados reais"
-        subtitle={`Lidos do LinkedIn em ${r.readAtLabel}. Sem demonstração nesta página.`}
-        actions={<Badge variant="success">Dados reais</Badge>}
-      >
-        <dl className="grid grid-cols-2 gap-3 lg:grid-cols-5">
-          <RealMetric label="Conexões" value={String(r.profile.connections)} />
-          <RealMetric label="Seguidores" value={String(r.profile.followers)} />
-          <RealMetric
-            label="Visualizações do perfil · 90 dias"
-            value={String(r.profile.profileViews90d)}
-          />
-          <RealMetric
-            label="Impressões de publicação · 7 dias"
-            value={String(r.profile.postImpressions7d)}
-          />
-          <RealMetric label="Ocorrências em pesquisa" value={String(r.profile.searchAppearances)} />
-        </dl>
-      </Panel>
-      <Panel
-        title="Post do Sinal · dados reais"
-        subtitle="Zeros abaixo são zeros reais lidos, não ausência de dado."
-      >
-        <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <RealMetric label="Impressões" value={String(r.sinalPost.impressions)} />
-          <RealMetric label="Reações" value={String(r.sinalPost.reactions)} />
-          <RealMetric label="Comentários" value={String(r.sinalPost.comments)} />
-          <RealMetric label="Compartilhamentos" value={String(r.sinalPost.shares)} />
-          <RealMetric label="Salvamentos" value={String(r.sinalPost.saves)} />
-          <RealMetric label="Envios" value={String(r.sinalPost.sends)} />
-          <RealMetric label="Seguidores obtidos" value={String(r.sinalPost.followersGained)} />
-          <RealMetric
-            label="Visualizações do perfil pela publicação"
-            value={String(r.sinalPost.profileViewsFromPost)}
-          />
-        </dl>
-      </Panel>
-      <Panel
-        title={`Página ${r.companyPage.name} · dados reais`}
-        subtitle="Últimos 7 dias quando indicado."
-      >
-        <dl className="grid grid-cols-2 gap-3 lg:grid-cols-3">
-          <RealMetric label="Seguidores" value={String(r.companyPage.followers)} />
-          <RealMetric
-            label="Ocorrências em pesquisa · 7 dias"
-            value={`${r.companyPage.searchAppearances7d} (${String(r.companyPage.searchAppearancesChangePercent).replace(".", ",")}%)`}
-          />
-          <RealMetric label="Novos seguidores" value={String(r.companyPage.newFollowers)} />
-          <RealMetric label="Impressões" value={String(r.companyPage.impressions)} />
-          <RealMetric label="Visitantes" value={String(r.companyPage.visitors)} />
-        </dl>
-      </Panel>
-    </div>
+    <Panel
+      title="LinkedIn · sem dado"
+      subtitle="Zerado para você conectar do zero. Sem conexão, sem número."
+      actions={<Badge variant="outline">Sem dado</Badge>}
+    >
+      <p className="text-sm text-muted-foreground">
+        Toque em Conectar acima, entre na tela oficial do LinkedIn e autorize. Ao voltar, os
+        números reais permitidos pela API oficial aparecem aqui, com a fonte e a hora da leitura.
+      </p>
+    </Panel>
   );
 }

@@ -106,7 +106,7 @@ export function LinkedInConnect({ compact = false }: { compact?: boolean }) {
         body: "{}",
       });
       if (!res.ok) throw new Error("disconnect_failed");
-      toast.success("LinkedIn desconectado");
+      toast.success("LinkedIn desconectado e zerado");
       await refresh();
     } catch {
       setError("Não consegui desconectar agora.");
@@ -154,7 +154,7 @@ export function LinkedInConnect({ compact = false }: { compact?: boolean }) {
             className="min-h-11"
             onClick={() => void disconnect()}
             disabled={busy !== null}
-            aria-label="Desconectar LinkedIn"
+            aria-label="Desconectar e zerar LinkedIn"
           >
             {busy === "disconnect" ? (
               <Loader2 className="animate-spin" aria-hidden />

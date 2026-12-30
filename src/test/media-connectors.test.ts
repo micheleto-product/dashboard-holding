@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
+  isDemoSectionPage,
   isMediaSection,
   LINKEDIN_CONNECTOR,
-  LINKEDIN_REAL_SNAPSHOT,
   MEDIA_SECTION_IDS,
 } from "@/lib/bi/media-connectors";
 
@@ -13,24 +13,17 @@ describe("Mídias e conector LinkedIn", () => {
     expect(isMediaSection("site-seo")).toBe(false);
   });
 
-  it("registra dados reais lidos na Micheleto Growth, sem demonstração", () => {
+  it("LinkedIn da Micheleto Growth está zerado: sem snapshot antigo, sem número fingido", () => {
     expect(LINKEDIN_CONNECTOR.brandId).toBe("micheleto-growth");
-    expect(LINKEDIN_CONNECTOR.demoNotice).toContain("dados reais");
-    expect(LINKEDIN_CONNECTOR.statusLabel).toContain("Dados reais");
-    expect(LINKEDIN_CONNECTOR.currentSource).toContain("15/12/2026");
-    expect(LINKEDIN_REAL_SNAPSHOT.profile).toEqual({
-      connections: 290,
-      followers: 293,
-      profileViews90d: 32,
-      postImpressions7d: 510,
-      searchAppearances: 7,
-    });
-    expect(LINKEDIN_REAL_SNAPSHOT.sinalPost.impressions).toBe(188);
-    expect(LINKEDIN_REAL_SNAPSHOT.sinalPost.reactions).toBe(0);
-    expect(LINKEDIN_REAL_SNAPSHOT.companyPage.followers).toBe(31);
-    expect(LINKEDIN_REAL_SNAPSHOT.companyPage.searchAppearancesChangePercent).toBe(-12.5);
-    expect(LINKEDIN_CONNECTOR.nextStep).toContain("OAuth oficial");
+    expect(LINKEDIN_CONNECTOR.statusLabel).toContain("Não conectado");
+    expect(LINKEDIN_CONNECTOR.statusLabel).toContain("sem dado");
+    expect(LINKEDIN_CONNECTOR.currentSource).toBe("Nenhuma fonte conectada");
+    expect(LINKEDIN_CONNECTOR.demoNotice).toContain("Sem número até conectar");
+    expect(LINKEDIN_CONNECTOR.nextStep).toContain("Conectar");
     expect(LINKEDIN_CONNECTOR.safeguards.join(" ")).toContain("Sem pedir senha");
-    expect(LINKEDIN_CONNECTOR.safeguards.join(" ")).toContain("Sem automação");
+    expect(LINKEDIN_CONNECTOR.safeguards.join(" ")).toContain("zera os dados salvos");
+    // Página zerada não é demonstração: ausência de dado aparece como ausência.
+    expect(isDemoSectionPage("micheleto-growth", "linkedin")).toBe(false);
+    expect(isDemoSectionPage("sinal", "linkedin")).toBe(true);
   });
 });

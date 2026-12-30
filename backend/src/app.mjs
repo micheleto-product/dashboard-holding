@@ -448,8 +448,12 @@ export function createHandler({ config, store, fetchImpl = fetch }) {
           revoked = await revokeToken(config, connection.accessToken, fetchImpl).catch(() => false);
         }
         await store.clearConnection();
-        log("info", "linkedin desconectado pelo admin", { revoked: String(revoked) });
-        return send(req, res, 200, { ok: true, connected: false, revoked });
+        // Reset completo desta conexão: snapshot salvo da Micheleto Growth
+        // também sai, para testar do zero. Conta do Dono e outras empresas
+        // não são tocadas.
+        const snapshotsRemoved = await store.clearSnapshots(LINKEDIN_BRAND);
+        log("info", "linkedin desconectado e zerado pelo admin", { revoked: String(revoked), snapshotsRemoved });
+        return send(req, res, 200, { ok: true, connected: false, revoked, snapshotsRemoved, snapshot: null });
       }
 
       if (req.method === "GET" && path === "/api/metrics/linkedin") {
