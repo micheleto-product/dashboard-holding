@@ -102,6 +102,26 @@ quando o snapshot passa de `SYNC_INTERVAL_MINUTES`. Leitura frequente com
 fonte e hora no snapshot; Search Console atrasa alguns dias na fonte.
 Desconectar revoga no Google e zera conexão e snapshots só daquela empresa.
 
+## Meta gratuita em um toque (Instagram, Facebook, Meta Ads)
+
+Um único Facebook Login oficial por empresa, somente leitura. Ativação
+única e gratuita do dono, sem cartão:
+
+1. Em https://developers.facebook.com criar o app "Sinal" (grátis).
+2. Adicionar o produto Facebook Login e, nas configurações, o redirect
+   exatamente `https://sinal-tawny.vercel.app/api/auth/meta/callback`.
+3. Salvar `META_APP_ID` e `META_APP_SECRET` nas variáveis da Vercel
+   (nunca no chat nem no repositório) e redeployar.
+4. No Sinal, Conectar contas, expandir Instagram, Facebook ou Meta Ads,
+   tocar Conectar, autorizar na Meta e escolher página/perfil/conta.
+
+Permissões além do básico (`instagram_manage_insights`, `ads_read`,
+`pages_read_engagement`) podem pedir revisão do app na Meta para valer
+para outras pessoas; para a conta do dono do app, funciona em modo de
+desenvolvimento. Token de página nunca é guardado nem vai ao navegador.
+Atualização no mesmo cron diário do Google e leitura ao abrir. Desconectar
+revoga as permissões na Meta e zera conexão e snapshots só daquela empresa.
+
 ## Endpoints
 
 | Método | Rota | Quem pode | O que faz |
@@ -121,6 +141,13 @@ Desconectar revoga no Google e zera conexão e snapshots só daquela empresa.
 | POST | `/api/google/select` | admin/co-admin | escolhe conta e lê o dado real |
 | GET | `/api/metrics/google?brand=...` | escopo da empresa | snapshot com fonte e hora |
 | POST | `/api/disconnect/google` | admin/co-admin | revoga e zera a empresa |
+| POST | `/auth/meta/start` | admin/co-admin da empresa | gera URL oficial da Meta |
+| GET | `/auth/meta/callback` | Meta | recebe o código e conecta a empresa |
+| GET | `/api/meta/status?brand=...` | escopo da empresa | estado real, sem segredos |
+| GET | `/api/meta/options?brand=...` | admin/co-admin | páginas, perfis e contas de anúncios |
+| POST | `/api/meta/select` | admin/co-admin | escolhe conta e lê o dado real |
+| GET | `/api/metrics/meta?brand=...` | escopo da empresa | snapshot com fonte e hora |
+| POST | `/api/disconnect/meta` | admin/co-admin | revoga e zera a empresa |
 | POST | `/auth/holding` | primeira conta ou chave admin | cria holding + administrador |
 | POST | `/auth/login` | conta corporativa | login individual com sessão segura |
 | GET | `/api/accounts` | administrador/coadministrador | contas da mesma holding |

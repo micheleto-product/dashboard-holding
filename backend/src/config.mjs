@@ -69,6 +69,16 @@ export function loadConfig(env = process.env) {
       adsDeveloperToken: env.GOOGLE_ADS_DEVELOPER_TOKEN || "",
       adsApiVersion: env.GOOGLE_ADS_API_VERSION || "v18",
     },
+    // Meta gratuita em um login: Instagram, Facebook e Meta Ads somente
+    // leitura. Permissões além do básico podem pedir revisão do app.
+    meta: {
+      appId: env.META_APP_ID || "",
+      appSecret: env.META_APP_SECRET || "",
+      redirectUri:
+        env.META_REDIRECT_URI ||
+        (productionOrigin ? `${productionOrigin}/api/auth/meta/callback` : ""),
+      apiVersion: env.META_API_VERSION || "v21.0",
+    },
     tokenEncryptionKey: env.TOKEN_ENCRYPTION_KEY || "",
     adminApiKey: strongSecret(env.ADMIN_API_KEY),
     // Chaves de leitura por empresa: "chave:empresa1,empresa2;outra:empresa3"
@@ -114,6 +124,14 @@ export function loadConfig(env = process.env) {
     ["GOOGLE_CLIENT_ID", config.google.clientId],
     ["GOOGLE_CLIENT_SECRET", config.google.clientSecret],
     ["GOOGLE_REDIRECT_URI", config.google.redirectUri],
+    ["TOKEN_ENCRYPTION_KEY", config.tokenEncryptionKey],
+  ]
+    .filter(([, v]) => !v)
+    .map(([k]) => k);
+  config.missingForMeta = [
+    ["META_APP_ID", config.meta.appId],
+    ["META_APP_SECRET", config.meta.appSecret],
+    ["META_REDIRECT_URI", config.meta.redirectUri],
     ["TOKEN_ENCRYPTION_KEY", config.tokenEncryptionKey],
   ]
     .filter(([, v]) => !v)

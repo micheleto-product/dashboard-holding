@@ -23,9 +23,16 @@ import {
   SheetTrigger,
 } from "@/components/ui/sheet";
 import { Button } from "@/components/ui/button";
-import { GOOGLE_SERVICE_IDS, ONE_TOUCH_CONNECTORS, type GoogleServiceId } from "@/lib/bi/one-touch-connectors";
+import {
+  GOOGLE_SERVICE_IDS,
+  META_SERVICE_IDS,
+  ONE_TOUCH_CONNECTORS,
+  type GoogleServiceId,
+  type MetaServiceId,
+} from "@/lib/bi/one-touch-connectors";
 import { LinkedInConnect } from "./linkedin-connect";
 import { GoogleConnect } from "./google-connect";
+import { MetaConnect } from "./meta-connect";
 import { useAppState } from "./app-state";
 import { BRANDS } from "@/lib/bi/brands";
 
@@ -75,6 +82,20 @@ export function IntegrationsSheet({ trigger }: { trigger: ReactNode }) {
                 <li key={connector.id}>
                   <GoogleConnect
                     service={connector.id as GoogleServiceId}
+                    name={connector.name}
+                    info={connector.info}
+                    icon={Icon}
+                    expanded={expanded}
+                    onToggle={toggle}
+                  />
+                </li>
+              );
+            }
+            if ((META_SERVICE_IDS as readonly string[]).includes(connector.id)) {
+              return (
+                <li key={connector.id}>
+                  <MetaConnect
+                    service={connector.id as MetaServiceId}
                     name={connector.name}
                     info={connector.info}
                     icon={Icon}

@@ -18,9 +18,9 @@ export type OneTouchConnector = {
 
 export const ONE_TOUCH_CONNECTORS: OneTouchConnector[] = [
   { id: "linkedin", name: "LinkedIn", info: "Perfil e página", state: "live" },
-  { id: "instagram", name: "Instagram", info: "Alcance e engajamento", state: "prepared" },
-  { id: "facebook", name: "Facebook", info: "Página e engajamento", state: "prepared" },
-  { id: "meta-ads", name: "Meta Ads", info: "Campanhas e investimento", state: "prepared" },
+  { id: "instagram", name: "Instagram", info: "Alcance e engajamento", state: "live" },
+  { id: "facebook", name: "Facebook", info: "Página e engajamento", state: "live" },
+  { id: "meta-ads", name: "Meta Ads", info: "Campanhas e investimento", state: "live" },
   { id: "ga4", name: "Google Analytics 4", info: "Sessões e conversões", state: "live" },
   {
     id: "search-console",
@@ -296,6 +296,143 @@ export function googleStatusLabel(
   if (service === "google-ads" && !status.adsReady)
     return { label: "Aguardando token do Ads", tone: "warning" };
   if (!googleSelectionLabel(service, status.selection))
+    return { label: "Escolher conta", tone: "warning" };
+  return { label: "Conectado", tone: "success" };
+}
+
+/**
+ * Meta gratuita em um toque: Instagram, Facebook e Meta Ads no mesmo
+ * Facebook Login oficial, por empresa. Leitura frequente com fonte e
+ * hora, nunca "tempo real" fingido.
+ */
+export const META_SERVICE_IDS = ["instagram", "facebook", "meta-ads"] as const;
+export type MetaServiceId = (typeof META_SERVICE_IDS)[number];
+
+export const META_API_PATHS = {
+  status: "/meta/status",
+  start: "/auth/meta/start",
+  options: "/meta/options",
+  select: "/meta/select",
+  sync: "/sync/meta",
+  disconnect: "/disconnect/meta",
+  metrics: "/metrics/meta",
+} as const;
+
+/** Só aceita mandar a pessoa para a tela oficial da Meta. */
+export function isMetaAuthorizeUrl(value: unknown): value is string {
+  if (typeof value !== "string") return false;
+  try {
+    const url = new URL(value);
+    return (
+      url.protocol === "https:" &&
+      url.hostname === "www.facebook.com" &&
+      /^\/v\d+\.\d+\/dialog\/oauth$/.test(url.pathname) &&
+      url.searchParams.get("response_type") === "code" &&
+      Boolean(url.searchParams.get("state"))
+    );
+  } catch {
+    return false;
+  }
+}
+
+export type MetaSelection = {
+  pageId?: string | null;
+  pageName?: string | null;
+  instagramId?: string | null;
+  instagramName?: string | null;
+  adAccountId?: string | null;
+  adAccountName?: string | null;
+};
+
+export type MetaConnectionStatus = {
+  configured: boolean;
+  connected: boolean;
+  accountEmail: string | null;
+  accountName: string | null;
+  selection: MetaSelection;
+  unknown?: boolean;
+};
+
+export type MetaSnapshot = {
+  fetchedAt: string;
+  period: string;
+  metrics: Record<string, Record<string, number | null> | null>;
+};
+
+export function parseMetaSnapshot(value: unknown): MetaSnapshot | null {
+  if (!value || typeof value !== "object") return null;
+  const snap = value as Record<string, unknown>;
+  if (typeof snap["fetchedAt"] !== "string" || Number.isNaN(Date.parse(snap["fetchedAt"])))
+    return null;
+  const raw = (snap["metrics"] || {}) as Record<string, unknown>;
+  const metrics: MetaSnapshot["metrics"] = {};
+  for (const service of ["facebook", "instagram", "metaAds"]) {
+    const entry = raw[service] as Record<string, unknown> | null;
+    metrics[service] = entry
+      ? Object.fromEntries(
+          Object.entries(entry).map(([k, v]) => [
+            k,
+            typeof v === "number" && Number.isFinite(v) ? v : null,
+          ]),
+        )
+      : null;
+  }
+  return {
+    fetchedAt: snap["fetchedAt"],
+    period: typeof snap["period"] === "string" ? snap["period"] : "Últimos 28 dias",
+    metrics,
+  };
+}
+
+const META_METRIC_LABELS: Record<MetaServiceId, [string, string, string][]> = {
+  instagram: [
+    ["followers", "Seguidores", "instagram"],
+    ["reach28d", "Alcance (28 dias)", "instagram"],
+    ["posts", "Publicações", "instagram"],
+  ],
+  facebook: [
+    ["followers", "Seguidores da página", "facebook"],
+    ["fans", "Curtidas da página", "facebook"],
+  ],
+  "meta-ads": [
+    ["spend", "Investimento (R$)", "metaAds"],
+    ["clicks", "Cliques", "metaAds"],
+    ["impressions", "Impressões", "metaAds"],
+    ["conversions", "Conversões", "metaAds"],
+  ],
+};
+
+/** Só número real presente; ausência fica de fora, nunca zero. */
+export function metaMetricRows(
+  service: MetaServiceId,
+  snapshot: MetaSnapshot | null,
+): { label: string; value: number }[] {
+  if (!snapshot) return [];
+  return META_METRIC_LABELS[service].flatMap(([key, label, group]) => {
+    const value = snapshot.metrics[group]?.[key];
+    return typeof value === "number" ? [{ label, value }] : [];
+  });
+}
+
+export function metaSelectionLabel(
+  service: MetaServiceId,
+  selection: MetaSelection | undefined,
+): string | null {
+  if (!selection) return null;
+  if (service === "instagram") return selection.instagramName || null;
+  if (service === "facebook") return selection.pageName || null;
+  return selection.adAccountName || null;
+}
+
+export function metaStatusLabel(
+  service: MetaServiceId,
+  status: MetaConnectionStatus | null,
+): { label: string; tone: "success" | "warning" | "neutral" } {
+  if (!status) return { label: "Verificando", tone: "neutral" };
+  if (status.unknown) return { label: "Não consegui conferir", tone: "warning" };
+  if (!status.configured) return { label: "Ativação pendente", tone: "warning" };
+  if (!status.connected) return { label: "Não conectado", tone: "neutral" };
+  if (!metaSelectionLabel(service, status.selection))
     return { label: "Escolher conta", tone: "warning" };
   return { label: "Conectado", tone: "success" };
 }

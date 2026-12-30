@@ -11,6 +11,11 @@ import {
   googleStatusLabel,
   isGoogleAuthorizeUrl,
   parseGoogleSnapshot,
+  META_API_PATHS,
+  isMetaAuthorizeUrl,
+  metaMetricRows,
+  metaStatusLabel,
+  parseMetaSnapshot,
 } from "@/lib/bi/one-touch-connectors";
 
 describe("lista de integrações sucinta", () => {
@@ -35,9 +40,18 @@ describe("lista de integrações sucinta", () => {
     }
   });
 
-  it("LinkedIn e Google gratuito ao vivo; demais em preparação, sem fingir conexão", () => {
+  it("LinkedIn, Google e Meta gratuitos ao vivo; demais em preparação, sem fingir conexão", () => {
     const live = ONE_TOUCH_CONNECTORS.filter((c) => c.state === "live").map((c) => c.id);
-    expect(live).toEqual(["linkedin", "ga4", "search-console", "google-ads", "youtube"]);
+    expect(live).toEqual([
+      "linkedin",
+      "instagram",
+      "facebook",
+      "meta-ads",
+      "ga4",
+      "search-console",
+      "google-ads",
+      "youtube",
+    ]);
     for (const c of ONE_TOUCH_CONNECTORS.filter((c) => !live.includes(c.id))) {
       expect(c.state).toBe("prepared");
     }
@@ -136,17 +150,30 @@ describe("lista de integrações sucinta", () => {
       expect(`/api${path}`).not.toContain("/api/api");
     }
     expect(
-      isGoogleAuthorizeUrl("https://accounts.google.com/o/oauth2/v2/auth?response_type=code&state=abc"),
+      isGoogleAuthorizeUrl(
+        "https://accounts.google.com/o/oauth2/v2/auth?response_type=code&state=abc",
+      ),
     ).toBe(true);
     expect(
-      isGoogleAuthorizeUrl("https://accounts.google.com.evil.example/o/oauth2/v2/auth?response_type=code&state=abc"),
+      isGoogleAuthorizeUrl(
+        "https://accounts.google.com.evil.example/o/oauth2/v2/auth?response_type=code&state=abc",
+      ),
     ).toBe(false);
     expect(isGoogleAuthorizeUrl(null)).toBe(false);
   });
 
   it("Google: estado honesto e métrica ausente fora, nunca zero", () => {
-    const base = { configured: true, connected: true, accountEmail: "a@b.com", accountName: null, selection: {}, adsReady: false };
-    expect(googleStatusLabel("ga4", { ...base, configured: false }).label).toBe("Ativação pendente");
+    const base = {
+      configured: true,
+      connected: true,
+      accountEmail: "a@b.com",
+      accountName: null,
+      selection: {},
+      adsReady: false,
+    };
+    expect(googleStatusLabel("ga4", { ...base, configured: false }).label).toBe(
+      "Ativação pendente",
+    );
     expect(googleStatusLabel("ga4", { ...base, connected: false }).label).toBe("Não conectado");
     expect(googleStatusLabel("ga4", base).label).toBe("Escolher conta");
     expect(googleStatusLabel("google-ads", base).label).toBe("Aguardando token do Ads");
@@ -161,5 +188,52 @@ describe("lista de integrações sucinta", () => {
     expect(googleMetricRows("ga4", snap)).toEqual([{ label: "Sessões", value: 42 }]);
     expect(googleMetricRows("youtube", snap)).toEqual([]);
     expect(parseGoogleSnapshot(null)).toBeNull();
+  });
+});
+
+describe("Meta gratuita em um toque", () => {
+  it("caminhos não repetem /api e só aceita a tela oficial da Meta", () => {
+    for (const path of Object.values(META_API_PATHS)) {
+      expect(`/api${path}`).not.toContain("/api/api");
+    }
+    expect(
+      isMetaAuthorizeUrl(
+        "https://www.facebook.com/v21.0/dialog/oauth?response_type=code&state=abc",
+      ),
+    ).toBe(true);
+    expect(
+      isMetaAuthorizeUrl(
+        "https://facebook.com.evil.example/v21.0/dialog/oauth?response_type=code&state=abc",
+      ),
+    ).toBe(false);
+  });
+
+  it("estado honesto e número só real", () => {
+    const base = {
+      configured: true,
+      connected: true,
+      accountEmail: null,
+      accountName: "Dono",
+      selection: {},
+    };
+    expect(metaStatusLabel("instagram", { ...base, configured: false }).label).toBe(
+      "Ativação pendente",
+    );
+    expect(metaStatusLabel("instagram", base).label).toBe("Escolher conta");
+    expect(
+      metaStatusLabel("instagram", {
+        ...base,
+        selection: { instagramId: "1", instagramName: "@sinal" },
+      }).label,
+    ).toBe("Conectado");
+    const snap = parseMetaSnapshot({
+      fetchedAt: "2026-12-30T01:00:00.000Z",
+      period: "Últimos 28 dias",
+      metrics: { instagram: { followers: 80, reach28d: null, posts: 12 } },
+    });
+    expect(metaMetricRows("instagram", snap)).toEqual([
+      { label: "Seguidores", value: 80 },
+      { label: "Publicações", value: 12 },
+    ]);
   });
 });

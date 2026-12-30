@@ -38,6 +38,16 @@ import {
 } from "./google.mjs";
 import { freshGoogleConnection, syncGoogle } from "./google-sync.mjs";
 import {
+  buildMetaAuthorizeUrl,
+  exchangeMetaCode,
+  fetchMetaUser,
+  listMetaAdAccounts,
+  listMetaPages,
+  META_SCOPES,
+  revokeMetaToken,
+} from "./meta.mjs";
+import { syncMeta } from "./meta-sync.mjs";
+import {
   auditEntry,
   buildOptIn,
   buildTemplatePayload,
@@ -65,7 +75,7 @@ export function canonicalPath(path) {
   if (path === "/api/health") return "/health";
   if (path.startsWith("/api/auth/")) return path.slice(4);
   if (path.startsWith("/api/cron/")) return path.slice(4);
-  for (const alias of ["/accounts", "/status", "/metrics/", "/sync/", "/disconnect/", "/google/"]) {
+  for (const alias of ["/accounts", "/status", "/metrics/", "/sync/", "/disconnect/", "/google/", "/meta/"]) {
     if (path === alias.replace(/\/$/, "") || path.startsWith(alias)) return `/api${path}`;
   }
   return path;
@@ -294,6 +304,8 @@ export function createHandler({ config, store, fetchImpl = fetch }) {
           linkedinConfigured: config.missingForOAuth.length === 0,
           googleConfigured: config.missingForGoogle.length === 0,
           googleMissingConfig: config.missingForGoogle,
+          metaConfigured: config.missingForMeta.length === 0,
+          metaMissingConfig: config.missingForMeta,
           linkedinMissingConfig: config.missingForOAuth,
           redirectUri: config.linkedin.redirectUri || null,
         });
@@ -780,6 +792,8 @@ export function createHandler({ config, store, fetchImpl = fetch }) {
         for (const brand of KNOWN_BRANDS) {
           const result = await syncGoogle({ config, store, brand, fetchImpl }).catch(() => ({ ok: false, reason: "sync_failed" }));
           results[brand] = result.ok ? "ok" : result.reason || "sync_failed";
+          const metaResult = await syncMeta({ config, store, brand, fetchImpl }).catch(() => ({ ok: false, reason: "sync_failed" }));
+          results[`meta:${brand}`] = metaResult.ok ? "ok" : metaResult.reason || "sync_failed";
         }
         return send(req, res, 200, { ok: true, results });
       }
@@ -820,6 +834,168 @@ export function createHandler({ config, store, fetchImpl = fetch }) {
         await store.clearProviderConnection("google", brand);
         const snapshotsRemoved = await store.clearSnapshots(`google:${brand}`);
         log("info", "google desconectado e zerado pelo admin", { brand, revoked: String(revoked), snapshotsRemoved });
+        return send(req, res, 200, { ok: true, connected: false, revoked, snapshotsRemoved, snapshot: null });
+      }
+
+
+      // Meta gratuita em um toque (Instagram, Facebook e Meta Ads em um
+      // único Facebook Login somente leitura). Uma conexão por empresa,
+      // isolamento total, leitura frequente com fonte e hora.
+      if (req.method === "POST" && path === "/auth/meta/start") {
+        const body = await readBody(req).catch(() => null);
+        const brand = googleBrand(body?.brand);
+        if (!brand) return fail(req, res, 400, "unknown_brand");
+        const actor = await requireActor(req, res, { adminOnly: true, brand });
+        if (!actor) return;
+        if (config.missingForMeta.length) {
+          return send(req, res, 503, { ok: false, error: "oauth_not_configured", missingConfig: config.missingForMeta });
+        }
+        const state = signedState(stateSecret, STATE_TTL_MS, Date.now(), {
+          kind: actor.kind, userId: actor.user?.id || null,
+          holdingId: actor.user?.holdingId || null, brand, channel: "meta",
+        });
+        return send(req, res, 200, { ok: true, authorizeUrl: buildMetaAuthorizeUrl(config, state), expiresInSeconds: STATE_TTL_MS / 1000 });
+      }
+
+      if (req.method === "GET" && path === "/auth/meta/callback") {
+        const code = url.searchParams.get("code") || "";
+        const state = url.searchParams.get("state") || "";
+        const oauthError = url.searchParams.get("error");
+        const claims = parseSignedState(state, stateSecret);
+        const validState = claims !== null && claims.channel === "meta" && googleBrand(claims.brand) && !usedStates.has(state);
+        if (validState) { usedStates.add(state); if (usedStates.size > 1000) usedStates.clear(); }
+        if (!validState) { log("warn", "oauth meta callback inválido", { ip }); return fail(req, res, 400, "invalid_oauth_callback"); }
+        if (claims.kind === "session") {
+          const actor = await sessionUser(req);
+          if (!actor || actor.id !== claims.userId || actor.holdingId !== claims.holdingId || !canManageAccounts(actor)) {
+            log("warn", "oauth meta retorno de outra sessão recusado", { ip });
+            return fail(req, res, 403, "oauth_session_mismatch");
+          }
+        }
+        if (oauthError) return redirect(res, config.frontendRedirectUrl, "meta=recusado");
+        if (!code) return fail(req, res, 400, "invalid_oauth_callback");
+        const token = await exchangeMetaCode(config, code, fetchImpl);
+        const user = await fetchMetaUser(config, token.access_token, fetchImpl).catch(() => ({}));
+        const previous = await store.loadProviderConnection("meta", claims.brand);
+        await store.saveProviderConnection("meta", claims.brand, {
+          accessToken: token.access_token,
+          refreshToken: null,
+          scope: META_SCOPES.join(","),
+          expiresAt: token.expires_in ? Date.now() + token.expires_in * 1000 : null,
+          accountEmail: user.email || null,
+          accountName: user.name || null,
+          brand: claims.brand,
+          holdingId: claims.holdingId || null,
+          connectedBy: claims.userId || "api-admin",
+          connectedAt: new Date().toISOString(),
+          selection: previous?.selection || {},
+        });
+        log("info", "meta conectado via oauth", { brand: claims.brand });
+        return redirect(res, config.frontendRedirectUrl, "meta=conectado");
+      }
+
+      if (req.method === "GET" && path === "/api/meta/status") {
+        const brand = googleBrand(url.searchParams.get("brand"));
+        if (!brand) return fail(req, res, 400, "unknown_brand");
+        const actor = await requireActor(req, res, { brand });
+        if (!actor) return;
+        const connection = await store.loadProviderConnection("meta", brand);
+        return send(req, res, 200, {
+          ok: true, brand,
+          meta: {
+            configured: config.missingForMeta.length === 0,
+            missingConfig: actor.role === "admin" ? config.missingForMeta : undefined,
+            connected: Boolean(connection?.accessToken),
+            accountEmail: connection?.accountEmail || null,
+            accountName: connection?.accountName || null,
+            connectedAt: connection?.connectedAt || null,
+            selection: connection?.selection || {},
+          },
+        });
+      }
+
+      if (req.method === "GET" && path === "/api/meta/options") {
+        const brand = googleBrand(url.searchParams.get("brand"));
+        if (!brand) return fail(req, res, 400, "unknown_brand");
+        if (!(await requireActor(req, res, { adminOnly: true, brand }))) return;
+        const connection = await store.loadProviderConnection("meta", brand);
+        if (!connection?.accessToken) return fail(req, res, 409, "not_connected");
+        const errors = {};
+        const read = async (name, fn) => { try { return await fn(); } catch (err) { errors[name] = err.status ? `http_${err.status}` : "network_error"; return []; } };
+        const [pages, adAccounts] = await Promise.all([
+          read("pages", () => listMetaPages(config, connection.accessToken, fetchImpl)),
+          read("adAccounts", () => listMetaAdAccounts(config, connection.accessToken, fetchImpl)),
+        ]);
+        const instagram = pages.flatMap((p) => (p.instagram ? [{ ...p.instagram, pageId: p.id, pageName: p.name }] : []));
+        return send(req, res, 200, { ok: true, brand, options: { facebook: pages, instagram, metaAds: adAccounts }, errors });
+      }
+
+      if (req.method === "POST" && path === "/api/meta/select") {
+        const body = await readBody(req).catch(() => null);
+        const brand = googleBrand(body?.brand);
+        if (!brand) return fail(req, res, 400, "unknown_brand");
+        if (!(await requireActor(req, res, { adminOnly: true, brand }))) return;
+        const connection = await store.loadProviderConnection("meta", brand);
+        if (!connection?.accessToken) return fail(req, res, 409, "not_connected");
+        // Só aceita página/perfil/conta que a conta conectada realmente enxerga.
+        const [pages, adAccounts] = await Promise.all([
+          listMetaPages(config, connection.accessToken, fetchImpl).catch(() => []),
+          listMetaAdAccounts(config, connection.accessToken, fetchImpl).catch(() => []),
+        ]);
+        const pagePick = body.pageId == null || body.pageId === "" ? null : pages.find((p) => p.id === String(body.pageId)) || undefined;
+        const igPick = body.instagramId == null || body.instagramId === ""
+          ? null
+          : pages.flatMap((p) => (p.instagram ? [{ ...p.instagram, pageId: p.id }] : [])).find((i) => i.id === String(body.instagramId)) || undefined;
+        const adsPick = body.adAccountId == null || body.adAccountId === "" ? null : adAccounts.find((a) => a.id === String(body.adAccountId)) || undefined;
+        if ([pagePick, igPick, adsPick].some((v) => v === undefined)) return fail(req, res, 400, "unknown_selection");
+        // Instagram escolhido define a página dele; sem página não há leitura.
+        const page = igPick ? pages.find((p) => p.id === igPick.pageId) : pagePick;
+        const selection = {
+          pageId: page?.id || null, pageName: page?.name || null,
+          instagramId: igPick?.id || null, instagramName: igPick?.name || null,
+          adAccountId: adsPick?.id || null, adAccountName: adsPick?.name || null,
+        };
+        await store.saveProviderConnection("meta", brand, { ...connection, selection });
+        const result = await syncMeta({ config, store, brand, fetchImpl }).catch(() => ({ ok: false }));
+        return send(req, res, 200, { ok: true, brand, selection, snapshot: result.snapshot || null });
+      }
+
+      if (req.method === "POST" && path === "/api/sync/meta") {
+        const body = await readBody(req).catch(() => null);
+        const brand = googleBrand(body?.brand);
+        if (!brand) return fail(req, res, 400, "unknown_brand");
+        if (!(await requireActor(req, res, { adminOnly: true, brand }))) return;
+        const result = await syncMeta({ config, store, brand, fetchImpl });
+        return send(req, res, result.ok ? 200 : 409, result);
+      }
+
+      if (req.method === "GET" && path === "/api/metrics/meta") {
+        const brand = googleBrand(url.searchParams.get("brand"));
+        if (!brand) return fail(req, res, 400, "unknown_brand");
+        if (!(await requireActor(req, res, { brand }))) return;
+        let latest = await store.latestSnapshot(`meta:${brand}`);
+        const connected = Boolean((await store.loadProviderConnection("meta", brand))?.accessToken);
+        const stale = !latest || Date.now() - new Date(latest.fetchedAt).getTime() > config.syncIntervalMinutes * 60_000;
+        if (stale && connected) {
+          const result = await syncMeta({ config, store, brand, fetchImpl }).catch(() => null);
+          if (result?.ok) latest = result.snapshot;
+        }
+        return send(req, res, 200, { ok: true, brand, connected, snapshot: latest });
+      }
+
+      if (req.method === "POST" && path === "/api/disconnect/meta") {
+        const body = await readBody(req).catch(() => null);
+        const brand = googleBrand(body?.brand);
+        if (!brand) return fail(req, res, 400, "unknown_brand");
+        if (!(await requireActor(req, res, { adminOnly: true, brand }))) return;
+        const connection = await store.loadProviderConnection("meta", brand);
+        let revoked = false;
+        if (connection?.accessToken) {
+          revoked = await revokeMetaToken(config, connection.accessToken, fetchImpl).catch(() => false);
+        }
+        await store.clearProviderConnection("meta", brand);
+        const snapshotsRemoved = await store.clearSnapshots(`meta:${brand}`);
+        log("info", "meta desconectado e zerado pelo admin", { brand, revoked: String(revoked), snapshotsRemoved });
         return send(req, res, 200, { ok: true, connected: false, revoked, snapshotsRemoved, snapshot: null });
       }
 
