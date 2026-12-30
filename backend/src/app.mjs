@@ -17,6 +17,23 @@ import {
   verifySignedState,
 } from "./security.mjs";
 import { LINKEDIN_BRAND, syncLinkedIn } from "./sync.mjs";
+import {
+  auditEntry,
+  buildOptIn,
+  buildTemplatePayload,
+  buildTextPayload,
+  canReceive,
+  consentKeyword,
+  decideWhatsAppReply,
+  maskPhone,
+  normalizePhone,
+  parseInboundMessages,
+  sendWhatsAppMessage,
+  serviceWindowOpen,
+  verifyWebhookSignature,
+  verifyWebhookSubscription,
+  whatsappStatus,
+} from "./whatsapp.mjs";
 import { authenticateCorporateUser, buildCorporateAccount, canManageAccounts, clearSessionCookie, cookieValue, createSessionToken, dedupeCorporateUsers, isOwnerEmail, normalizeCorporateUser, publicUser, sessionCookie, validateAccountInput, verifySessionToken } from "./users.mjs";
 
 const MAX_BODY_BYTES = 16_384;
@@ -59,6 +76,17 @@ export function createHandler({ config, store, fetchImpl = fetch }) {
   }
 
   const fail = (req, res, status, error) => send(req, res, status, { ok: false, error });
+
+  async function readRawBody(req, maxBytes = 262_144) {
+    const chunks = [];
+    let size = 0;
+    for await (const chunk of req) {
+      size += chunk.length;
+      if (size > maxBytes) throw new Error("body_too_large");
+      chunks.push(chunk);
+    }
+    return Buffer.concat(chunks);
+  }
 
   async function readBody(req) {
     const chunks = [];
@@ -163,6 +191,7 @@ export function createHandler({ config, store, fetchImpl = fetch }) {
               : null,
             scopes: config.linkedin.scopes,
           },
+          whatsapp: whatsappStatus(config),
           syncIntervalMinutes: config.syncIntervalMinutes,
         });
       }
@@ -383,6 +412,135 @@ export function createHandler({ config, store, fetchImpl = fetch }) {
           brand,
           snapshots: await store.snapshotHistory(brand, limit),
         });
+      }
+
+
+      // WhatsApp Business Platform oficial (Meta Cloud API). Preparado e
+      // fail-closed: sem conta/número aprovados por Guilherme e sem as
+      // variáveis no servidor, status diz não conectado e nada envia.
+      // Nunca o WhatsApp pessoal, sem spam e sem número inventado.
+      if (req.method === "GET" && path === "/api/whatsapp/webhook") {
+        const challenge = verifyWebhookSubscription(url.searchParams, config.whatsapp?.verifyToken);
+        if (!challenge) return fail(req, res, config.whatsapp?.verifyToken ? 403 : 503, "webhook_verification_failed");
+        res.writeHead(200, { ...SECURITY_HEADERS, "content-type": "text/plain; charset=utf-8" });
+        return res.end(challenge);
+      }
+
+      if (req.method === "POST" && path === "/api/whatsapp/webhook") {
+        if (!config.whatsapp?.appSecret) return fail(req, res, 503, "whatsapp_not_configured");
+        const raw = await readRawBody(req).catch(() => null);
+        if (!raw) return fail(req, res, 413, "body_too_large");
+        if (!verifyWebhookSignature(raw, req.headers["x-hub-signature-256"], config.whatsapp.appSecret)) {
+          log("warn", "webhook whatsapp assinatura recusada", { ip });
+          return fail(req, res, 401, "invalid_signature");
+        }
+        let payload;
+        try { payload = JSON.parse(raw.toString("utf8")); } catch { return fail(req, res, 400, "invalid_json"); }
+        const messages = parseInboundMessages(payload);
+        const optIns = store.loadWhatsappOptIns ? await store.loadWhatsappOptIns() : [];
+        const decisions = [];
+        for (const msg of messages) {
+          let record = optIns.find((o) => o.phone === msg.phone);
+          if (record?.lastMessageId === msg.messageId) { decisions.push("duplicate_ignored"); continue; }
+          const keyword = consentKeyword(msg.text);
+          if (!record && keyword === "opt-in") {
+            // Consentimento sem escopo não recebe nada até admin definir
+            // empresas/canais: escopo vazio é fechado, nunca "tudo".
+            record = buildOptIn({ phone: msg.phone, brands: [], channels: [], source: "whatsapp-keyword", consentEvidence: "palavra RECEBER no WhatsApp Business" });
+            optIns.push(record);
+          }
+          if (record) {
+            record.lastInboundAt = msg.timestamp || new Date().toISOString();
+            record.lastMessageId = msg.messageId;
+            if (keyword === "opt-out") { record.status = "opted-out"; record.optedOutAt = new Date().toISOString(); }
+            if (keyword === "opt-in" && record.status !== "opted-in") { record.status = "opted-in"; record.optedInAt = new Date().toISOString(); record.optedOutAt = null; }
+          }
+          // Sem provedor de resumo real no servidor ainda, summaryLines é
+          // null de propósito: a decisão é fallback humano, nunca estimativa.
+          const decision = decideWhatsAppReply({ text: msg.text, optIn: record || null, summaryLines: null });
+          decisions.push(decision.action);
+          if (store.appendWhatsappAudit) await store.appendWhatsappAudit(auditEntry({ event: "inbound", phone: msg.phone, decision: decision.action }));
+          const mayAutoReply =
+            config.whatsapp.autoReply &&
+            !config.missingForWhatsApp.length &&
+            record &&
+            serviceWindowOpen(record) &&
+            (decision.action === "opt-out" || canReceive(record, {}));
+          if (mayAutoReply) {
+            const sent = await sendWhatsAppMessage({
+              config,
+              fetchImpl,
+              payload: { messaging_product: "whatsapp", recipient_type: "individual", to: msg.phone, type: "text", text: { preview_url: false, body: decision.reply } },
+            }).catch(() => ({ ok: false }));
+            if (store.appendWhatsappAudit) await store.appendWhatsappAudit(auditEntry({ event: "auto-reply", phone: msg.phone, decision: sent.ok ? decision.action : "send_failed" }));
+          }
+        }
+        if (messages.length && store.saveWhatsappOptIns) await store.saveWhatsappOptIns(optIns);
+        return send(req, res, 200, { ok: true, received: messages.length, decisions });
+      }
+
+      if (req.method === "GET" && path === "/api/whatsapp/status") {
+        if (!requireAuth(req, res, { adminOnly: true })) return;
+        const optIns = store.loadWhatsappOptIns ? await store.loadWhatsappOptIns() : [];
+        return send(req, res, 200, {
+          ok: true,
+          whatsapp: {
+            ...whatsappStatus(config),
+            optInCount: optIns.length,
+            optedInCount: optIns.filter((o) => o.status === "opted-in").length,
+            withScopeCount: optIns.filter((o) => canReceive(o, {})).length,
+          },
+        });
+      }
+
+      if (req.method === "GET" && path === "/api/whatsapp/opt-ins") {
+        if (!requireAuth(req, res, { adminOnly: true })) return;
+        const optIns = store.loadWhatsappOptIns ? await store.loadWhatsappOptIns() : [];
+        return send(req, res, 200, {
+          ok: true,
+          optIns: optIns.map((o) => ({ ...o, phone: maskPhone(o.phone), lastMessageId: undefined })),
+        });
+      }
+
+      if (req.method === "POST" && path === "/api/whatsapp/opt-ins") {
+        if (!requireAuth(req, res, { adminOnly: true })) return;
+        const body = await readBody(req).catch(() => null);
+        if (!body?.phone || !String(body.consentEvidence || "").trim())
+          return fail(req, res, 400, "phone_and_consent_evidence_required");
+        const brands = Array.isArray(body.brands) ? body.brands : [];
+        if (!brands.length || brands.some((b) => b !== "*" && !KNOWN_BRANDS.includes(b)))
+          return fail(req, res, 400, "unknown_brand_scope");
+        const record = buildOptIn(body);
+        if (!record) return fail(req, res, 400, "invalid_phone");
+        const optIns = store.loadWhatsappOptIns ? await store.loadWhatsappOptIns() : [];
+        const existing = optIns.find((o) => o.phone === record.phone);
+        const next = existing
+          ? optIns.map((o) => (o.phone === record.phone ? { ...record, lastInboundAt: o.lastInboundAt || null, lastMessageId: o.lastMessageId } : o))
+          : [...optIns, record];
+        if (store.saveWhatsappOptIns) await store.saveWhatsappOptIns(next);
+        if (store.appendWhatsappAudit) await store.appendWhatsappAudit(auditEntry({ event: "opt-in-registered", phone: record.phone, brand: brands.join(","), decision: "opted-in" }));
+        return send(req, res, 201, { ok: true, optIn: { ...record, phone: maskPhone(record.phone) } });
+      }
+
+      if (req.method === "POST" && path === "/api/whatsapp/send") {
+        if (!requireAuth(req, res, { adminOnly: true })) return;
+        if (config.missingForWhatsApp.length)
+          return send(req, res, 503, { ok: false, error: "whatsapp_not_configured", missingConfig: config.missingForWhatsApp });
+        const body = await readBody(req).catch(() => null);
+        const phone = normalizePhone(body?.phone);
+        if (!phone) return fail(req, res, 400, "invalid_phone");
+        if (body.brand && !KNOWN_BRANDS.includes(body.brand)) return fail(req, res, 400, "unknown_brand");
+        const optIns = store.loadWhatsappOptIns ? await store.loadWhatsappOptIns() : [];
+        const optIn = optIns.find((o) => o.phone === phone) || null;
+        const built =
+          body.kind === "template"
+            ? buildTemplatePayload({ phone, templateName: body.templateName, languageCode: body.languageCode, parameters: body.parameters, optIn, brand: body.brand, channel: body.channel })
+            : buildTextPayload({ phone, text: body.text, optIn, brand: body.brand, channel: body.channel });
+        if (!built.ok) return fail(req, res, 409, built.error);
+        const sent = await sendWhatsAppMessage({ config, payload: built.payload, fetchImpl });
+        if (store.appendWhatsappAudit)
+          await store.appendWhatsappAudit(auditEntry({ event: "send", phone, brand: body.brand, channel: body.channel, decision: sent.ok ? `sent_${body.kind || "text"}` : sent.error }));
+        return send(req, res, sent.ok ? 200 : 502, sent);
       }
 
       return fail(req, res, 404, "not_found");

@@ -1,6 +1,7 @@
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync, renameSync, existsSync } from "node:fs";
 import { join } from "node:path";
+import { validateOptIns } from "./whatsapp.mjs";
 
 /**
  * Armazenamento simples em arquivo JSON (MVP de um único servidor).
@@ -120,6 +121,22 @@ export class Store {
     this.#writeJson("connection.json", null);
   }
 
+  async loadWhatsappOptIns() {
+    return validateOptIns(this.#readJson("whatsapp-opt-ins.json", []));
+  }
+  async saveWhatsappOptIns(optIns) {
+    this.#writeJson("whatsapp-opt-ins.json", validateOptIns(optIns));
+    return optIns;
+  }
+  async appendWhatsappAudit(entry) {
+    let all = [];
+    try { all = this.#readJson("whatsapp-audit.json", []); } catch { all = []; }
+    if (!Array.isArray(all)) all = [];
+    all.push(entry);
+    this.#writeJson("whatsapp-audit.json", all.slice(-500));
+    return entry;
+  }
+
   async appendSnapshot(brand, snapshot) {
     let all = {};
     try { all = this.#readJson("snapshots.json", {}); } catch { all = {}; }
@@ -203,6 +220,16 @@ export class KvStore extends Store {
   async loadAccounts() { return validateAccountsList(await this.#get("accounts", [])); }
   async saveAccounts(accounts) { return this.#set("accounts", accounts); }
   async clearConnection() { return this.#set("connection", null); }
+  async loadWhatsappOptIns() { return validateOptIns(await this.#get("whatsapp-opt-ins", [])); }
+  async saveWhatsappOptIns(optIns) { return this.#set("whatsapp-opt-ins", validateOptIns(optIns)); }
+  async appendWhatsappAudit(entry) {
+    let all = [];
+    try { all = await this.#get("whatsapp-audit", []); } catch { all = []; }
+    if (!Array.isArray(all)) all = [];
+    all.push(entry);
+    await this.#set("whatsapp-audit", all.slice(-500));
+    return entry;
+  }
   async appendSnapshot(brand, snapshot) {
     let all = {};
     try { all = await this.#get("snapshots", {}); } catch { all = {}; }

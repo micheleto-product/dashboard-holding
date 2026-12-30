@@ -45,6 +45,18 @@ export function loadConfig(env = process.env) {
       apiVersion: env.LINKEDIN_API_VERSION || "202512",
       organizationId: env.LINKEDIN_ORGANIZATION_ID || "",
     },
+    // WhatsApp Business Platform oficial (Meta Cloud API). Sem conta/número
+    // aprovados por Guilherme e sem estas variáveis, nada conecta nem envia.
+    // Nunca o WhatsApp pessoal. Auto-resposta desligada até aprovação de custo.
+    whatsapp: {
+      phoneNumberId: env.WHATSAPP_PHONE_NUMBER_ID || "",
+      businessAccountId: env.WHATSAPP_BUSINESS_ACCOUNT_ID || "",
+      accessToken: env.WHATSAPP_ACCESS_TOKEN || "",
+      verifyToken: env.WHATSAPP_VERIFY_TOKEN || "",
+      appSecret: env.WHATSAPP_APP_SECRET || "",
+      apiVersion: env.WHATSAPP_API_VERSION || "v21.0",
+      autoReply: env.WHATSAPP_AUTO_REPLY === "true",
+    },
     tokenEncryptionKey: env.TOKEN_ENCRYPTION_KEY || "",
     adminApiKey: strongSecret(env.ADMIN_API_KEY),
     // Chaves de leitura por empresa: "chave:empresa1,empresa2;outra:empresa3"
@@ -83,6 +95,15 @@ export function loadConfig(env = process.env) {
     ["LINKEDIN_REDIRECT_URI", config.linkedin.redirectUri],
     ["TOKEN_ENCRYPTION_KEY", config.tokenEncryptionKey],
     ["ADMIN_API_KEY", config.adminApiKey],
+  ]
+    .filter(([, v]) => !v)
+    .map(([k]) => k);
+  config.missingForWhatsApp = [
+    ["WHATSAPP_PHONE_NUMBER_ID", config.whatsapp.phoneNumberId],
+    ["WHATSAPP_ACCESS_TOKEN", config.whatsapp.accessToken],
+    // Verify token curto não verifica webhook: mesmo piso de segredo.
+    ["WHATSAPP_VERIFY_TOKEN", config.whatsapp.verifyToken.length >= 16 ? config.whatsapp.verifyToken : ""],
+    ["WHATSAPP_APP_SECRET", config.whatsapp.appSecret],
   ]
     .filter(([, v]) => !v)
     .map(([k]) => k);

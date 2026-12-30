@@ -91,6 +91,11 @@ continuam no front como leitura registrada com data, identificados.
 | GET | `/api/accounts` | administrador/coadministrador | contas da mesma holding |
 | POST | `/api/accounts` | administrador/coadministrador | cria conta ligada à holding |
 | PATCH | `/api/accounts/:id` | administrador/coadministrador | altera nível, escopo ou ativa/desativa |
+| GET | `/api/whatsapp/webhook` | Meta | verificação do webhook (hub.challenge) |
+| POST | `/api/whatsapp/webhook` | Meta, assinatura HMAC | recebe mensagens, registra opt-in/opt-out, janela de 24h e auditoria mascarada |
+| GET | `/api/whatsapp/status` | admin | estado honesto da conexão, sem segredos |
+| GET/POST | `/api/whatsapp/opt-ins` | admin | lista mascarada e registro de opt-in com escopo e prova de consentimento |
+| POST | `/api/whatsapp/send` | admin | envia texto na janela de 24h ou template aprovado, só com opt-in no escopo |
 
 Níveis de acesso: `admin` administra tudo, `co-admin` administra junto e
 cria contas comuns, `exporter` vê e exporta o escopo, `viewer` só
@@ -120,3 +125,25 @@ logs sem segredo e checklist de produção.
 # KV_REST_API_URL=
 # KV_REST_API_TOKEN=
 # Alternativa: UPSTASH_REDIS_REST_URL / UPSTASH_REDIS_REST_TOKEN
+
+## WhatsApp Business (base oficial, aguardando aprovação)
+
+Preparado e **não conectado**: falta Guilherme aprovar conta WhatsApp
+Business, número que não seja o pessoal e custo por conversa na Meta.
+Nunca usar o WhatsApp pessoal nem automatizar número pessoal.
+
+Quando aprovar: criar o app na Meta, cadastrar o webhook
+`https://sinal-tawny.vercel.app/api/whatsapp/webhook` com o mesmo
+`WHATSAPP_VERIFY_TOKEN` do servidor, aprovar template em pt-BR, salvar
+`WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_APP_SECRET`
+nas variáveis da Vercel (nunca no chat nem no repositório) e registrar os
+primeiros opt-ins com empresa/canal de cada pessoa.
+
+Regras já no código: opt-in explícito com prova de consentimento e escopo
+por empresa/canal (escopo vazio não recebe nada), SAIR/PARAR/CANCELAR
+revoga na hora, texto livre só na janela de 24h da última mensagem
+recebida, fora dela só template aprovado, auditoria com telefone
+mascarado e sem corpo da mensagem. A IA do Sinal só responde com dado
+real do escopo autorizado; sem dado real conectado no servidor, a decisão
+é fallback humano, nunca número inventado. Auto-resposta
+(`WHATSAPP_AUTO_REPLY=true`) fica desligada até a aprovação de custo.
