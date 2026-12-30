@@ -1,7 +1,7 @@
 import { Download, FlaskConical, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { Panel } from "@/components/bi/panel";
-import { useAuth } from "@/components/bi/auth-state";
+import { SINAL_API_URL, useAuth } from "@/components/bi/auth-state";
 import { useGrowth } from "@/components/bi/growth-state";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -37,8 +37,9 @@ const empty = {
 
 /**
  * Experimentos e decisões do plano: hipótese, critério antes de rodar,
- * aprendizado e decisão de escalar, manter ou cortar. Guardado neste
- * aparelho até a persistência permanente ser ligada; a tela diz isso.
+ * aprendizado e decisão de escalar, manter ou cortar. Registro permanente
+ * no servidor quando logado; neste aparelho só como reserva, e a tela diz
+ * onde está guardado.
  */
 export function GrowthExperiments() {
   const { user } = useAuth();
@@ -46,15 +47,51 @@ export function GrowthExperiments() {
   const [list, setList] = useState<Experiment[]>([]);
   const [form, setForm] = useState(empty);
   const [error, setError] = useState<string | null>(null);
+  const [storage, setStorage] = useState<"carregando" | "servidor" | "aparelho">("carregando");
   const editable = canEditData(user);
   const summary = useMemo(() => experimentSummary(list), [list]);
 
   useEffect(() => {
+    let local: Experiment[] = [];
     try {
-      setList(parseExperiments(localStorage.getItem(KEY)));
+      local = parseExperiments(localStorage.getItem(KEY));
     } catch {
-      setList([]);
+      local = [];
     }
+    setList(local);
+    if (!SINAL_API_URL) {
+      setStorage("aparelho");
+      return;
+    }
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetch(`${SINAL_API_URL}/experiments`, { credentials: "include" });
+        if (!res.ok) throw new Error("experiments_unavailable");
+        const data = (await res.json()) as { experiments?: unknown };
+        const server = parseExperiments(JSON.stringify(data.experiments ?? []));
+        if (cancelled) return;
+        if (server.length > 0) {
+          setList(server);
+          try { localStorage.setItem(KEY, JSON.stringify(server)); } catch { /* reserva opcional */ }
+          setStorage("servidor");
+        } else if (local.length > 0 && editable) {
+          // Migração única: o que estava só neste aparelho sobe para o servidor.
+          const put = await fetch(`${SINAL_API_URL}/experiments`, {
+            method: "PUT", credentials: "include",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ experiments: local }),
+          });
+          if (!cancelled) setStorage(put.ok ? "servidor" : "aparelho");
+        } else {
+          setStorage("servidor");
+        }
+      } catch {
+        if (!cancelled) setStorage("aparelho");
+      }
+    })();
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const save = (next: Experiment[]) => {
@@ -64,6 +101,14 @@ export function GrowthExperiments() {
     } catch {
       setError("Não consegui guardar neste aparelho. Exporte o CSV para não perder.");
     }
+    if (!SINAL_API_URL) { setStorage("aparelho"); return; }
+    void fetch(`${SINAL_API_URL}/experiments`, {
+      method: "PUT", credentials: "include",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ experiments: next }),
+    })
+      .then((res) => setStorage(res.ok ? "servidor" : "aparelho"))
+      .catch(() => setStorage("aparelho"));
   };
 
   if (!canUseReports(user)) {
@@ -139,8 +184,11 @@ export function GrowthExperiments() {
         subtitle="Hipótese, critério de sucesso antes de rodar, aprendizado e decisão. Validar rápido, com CAC zero quando der."
       >
         <p role="note" className="rounded-lg border border-warning/40 bg-warning-soft px-4 py-3 text-sm">
-          Guardado neste aparelho por enquanto: este registro ainda não foi migrado para o
-          armazenamento permanente do servidor. Exporte o CSV para levar o registro com você.
+{storage === "servidor"
+            ? "Guardado no servidor: o registro vale em qualquer aparelho, com backup junto das contas e conexões."
+            : storage === "carregando"
+              ? "Conferindo onde o registro está guardado..."
+              : "Guardado neste aparelho por enquanto: não consegui falar com o servidor. Exporte o CSV para não perder."}
         </p>
         <dl className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-4">
           {[

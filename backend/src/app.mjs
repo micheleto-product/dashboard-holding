@@ -56,6 +56,7 @@ import {
 } from "./tiktok.mjs";
 import { freshTikTokConnection, syncTikTok } from "./tiktok-sync.mjs";
 import { createBackup } from "./backup.mjs";
+import { validateExperiments } from "./experiments.mjs";
 import { applyCrmEvent, crmSnapshot, generateCrmSecret, parseCrmEvent, verifyCrmWebhook } from "./crm.mjs";
 import {
   auditEntry,
@@ -85,7 +86,7 @@ export function canonicalPath(path) {
   if (path === "/api/health") return "/health";
   if (path.startsWith("/api/auth/")) return path.slice(4);
   if (path.startsWith("/api/cron/")) return path.slice(4);
-  for (const alias of ["/accounts", "/status", "/metrics/", "/sync/", "/disconnect/", "/google/", "/meta/", "/tiktok/", "/crm/", "/backup/"]) {
+  for (const alias of ["/accounts", "/status", "/metrics/", "/sync/", "/disconnect/", "/google/", "/meta/", "/tiktok/", "/crm/", "/backup/", "/experiments"]) {
     if (path === alias.replace(/\/$/, "") || path.startsWith(alias)) return `/api${path}`;
   }
   return path;
@@ -148,7 +149,7 @@ export function createHandler({ config, store, fetchImpl = fetch }) {
       headers["access-control-allow-origin"] = origin;
       headers["access-control-allow-headers"] = "content-type, x-api-key, authorization";
       headers["access-control-allow-credentials"] = "true";
-      headers["access-control-allow-methods"] = "GET, POST, PATCH, OPTIONS";
+      headers["access-control-allow-methods"] = "GET, POST, PATCH, PUT, OPTIONS";
       headers["vary"] = "Origin";
     }
     res.writeHead(status, headers);
@@ -168,12 +169,12 @@ export function createHandler({ config, store, fetchImpl = fetch }) {
     return Buffer.concat(chunks);
   }
 
-  async function readBody(req) {
+  async function readBody(req, maxBytes = MAX_BODY_BYTES) {
     const chunks = [];
     let size = 0;
     for await (const chunk of req) {
       size += chunk.length;
-      if (size > MAX_BODY_BYTES) throw new Error("body_too_large");
+      if (size > maxBytes) throw new Error("body_too_large");
       chunks.push(chunk);
     }
     if (!chunks.length) return {};
@@ -538,6 +539,27 @@ export function createHandler({ config, store, fetchImpl = fetch }) {
         } catch {
           return fail(req, res, 503, "backup_unavailable");
         }
+      }
+
+      // Experimentos e decisões: registro permanente no servidor (KV em
+      // produção), não mais só neste aparelho. Leitura para quem usa
+      // relatórios; gravação só admin/co-admin (canEditData da tela).
+      if (req.method === "GET" && path === "/api/experiments") {
+        const actor = await requireActor(req, res);
+        if (!actor) return;
+        if (actor.user && actor.user.accessLevel === "production") return fail(req, res, 403, "forbidden");
+        const experiments = store.loadExperiments ? await store.loadExperiments() : [];
+        return send(req, res, 200, { ok: true, experiments, source: "servidor" });
+      }
+      if (req.method === "PUT" && path === "/api/experiments") {
+        const actor = await requireActor(req, res, { adminOnly: true });
+        if (!actor) return;
+        const body = await readBody(req, 262_144);
+        const experiments = validateExperiments(body.experiments);
+        if (!experiments) return fail(req, res, 400, "experiments_invalid");
+        await store.saveExperiments(experiments);
+        log("info", "experimentos salvos no servidor", { total: experiments.length, by: actor.user?.id || "api" });
+        return send(req, res, 200, { ok: true, experiments, source: "servidor" });
       }
 
       if (req.method === "GET" && path === "/api/accounts") {

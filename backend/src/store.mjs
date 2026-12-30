@@ -2,6 +2,7 @@ import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync, renameSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { validateOptIns } from "./whatsapp.mjs";
+import { validateExperiments } from "./experiments.mjs";
 
 /**
  * Armazenamento simples em arquivo JSON (MVP de um único servidor).
@@ -27,9 +28,9 @@ export function validateAccountsList(list, name = "accounts") {
 
 
 /** Coleções que entram no backup. login-guard fica fora: é transitório. */
-export const BACKUP_COLLECTIONS = ["accounts","connection","provider-connections","snapshots","whatsapp-opt-ins","whatsapp-audit"];
-const BACKUP_FILES = { accounts:"accounts.json", connection:"connection.json", "provider-connections":"provider-connections.json", snapshots:"snapshots.json", "whatsapp-opt-ins":"whatsapp-opt-ins.json", "whatsapp-audit":"whatsapp-audit.json" };
-const BACKUP_DEFAULTS = { accounts:[], connection:null, "provider-connections":{}, snapshots:{}, "whatsapp-opt-ins":[], "whatsapp-audit":[] };
+export const BACKUP_COLLECTIONS = ["accounts","connection","provider-connections","snapshots","whatsapp-opt-ins","whatsapp-audit","experiments"];
+const BACKUP_FILES = { accounts:"accounts.json", connection:"connection.json", "provider-connections":"provider-connections.json", snapshots:"snapshots.json", "whatsapp-opt-ins":"whatsapp-opt-ins.json", "whatsapp-audit":"whatsapp-audit.json", experiments:"experiments.json" };
+const BACKUP_DEFAULTS = { accounts:[], connection:null, "provider-connections":{}, snapshots:{}, "whatsapp-opt-ins":[], "whatsapp-audit":[], experiments:[] };
 
 /** Chave de conexão por provedor e empresa: isolamento entre empresas. */
 export function providerKey(provider, brand) {
@@ -245,6 +246,18 @@ export class Store {
   }
 
 
+  async loadExperiments() {
+    const list = validateExperiments(this.#readJson("experiments.json", []));
+    if (!list) { const e=new Error("store_corrupt:experiments"); e.code="store_corrupt"; throw e; }
+    return list;
+  }
+  async saveExperiments(list) {
+    const valid = validateExperiments(list);
+    if (!valid) throw new Error("experiments_invalid");
+    this.#writeJson("experiments.json", valid);
+    return valid;
+  }
+
   /** Backup: lê as coleções cruas (tokens já criptografados dentro). */
   async exportCollections() {
     const out = {};
@@ -253,7 +266,7 @@ export class Store {
   }
   async importCollections(collections) {
     for (const name of BACKUP_COLLECTIONS) {
-      if (!(name in collections)) throw new Error(`backup_missing:${name}`);
+      if (!(name in collections)) { if (name === "experiments") { collections[name] = []; } else throw new Error(`backup_missing:${name}`); }
       this.#writeJson(BACKUP_FILES[name], collections[name]);
     }
     return BACKUP_COLLECTIONS.length;
@@ -373,6 +386,17 @@ export class KvStore extends Store {
   }
   async loginGuardClear(id) { await this.#command(["DEL", `sinal:login-guard:${id}`]); }
 
+  async loadExperiments() {
+    const list = validateExperiments(await this.#get("experiments", []));
+    if (!list) { const e=new Error("store_corrupt:experiments"); e.code="store_corrupt"; throw e; }
+    return list;
+  }
+  async saveExperiments(list) {
+    const valid = validateExperiments(list);
+    if (!valid) throw new Error("experiments_invalid");
+    await this.#set("experiments", valid);
+    return valid;
+  }
   async exportCollections() {
     const out = {};
     for (const name of BACKUP_COLLECTIONS) out[name] = await this.#get(name, BACKUP_DEFAULTS[name]);
@@ -380,7 +404,7 @@ export class KvStore extends Store {
   }
   async importCollections(collections) {
     for (const name of BACKUP_COLLECTIONS) {
-      if (!(name in collections)) throw new Error(`backup_missing:${name}`);
+      if (!(name in collections)) { if (name === "experiments") { collections[name] = []; } else throw new Error(`backup_missing:${name}`); }
       await this.#set(name, collections[name]);
     }
     return BACKUP_COLLECTIONS.length;
