@@ -21,11 +21,13 @@ import { AppStateProvider, THEME_SCRIPT } from "@/components/bi/app-state";
 import { GrowthProvider } from "@/components/bi/growth-state";
 import { AuthProvider } from "@/components/bi/auth-state";
 import { registerServiceWorker } from "@/lib/bi/pwa";
+import { SinalMark } from "@/components/bi/sinal-logo";
 
 function NotFoundComponent() {
   return (
     <div className="flex min-h-screen items-center justify-center bg-background px-4">
       <div className="max-w-md text-center">
+        <SinalMark className="mx-auto mb-5 size-16 rounded-2xl" label="Sinal" />
         <h1 className="text-7xl font-bold text-foreground">404</h1>
         <h2 className="mt-4 text-xl font-semibold text-foreground">Página não encontrada</h2>
         <p className="mt-2 text-sm text-muted-foreground">
@@ -54,6 +56,7 @@ function ErrorComponent({ error, reset }: ErrorComponentProps) {
   return (
     <div className="flex min-h-screen items-center justify-center bg-background px-4">
       <div className="max-w-md text-center">
+        <SinalMark className="mx-auto mb-5 size-16 rounded-2xl" label="Sinal" />
         <h1 className="text-xl font-semibold tracking-tight text-foreground">
           Esta página não carregou
         </h1>
@@ -84,7 +87,7 @@ function ErrorComponent({ error, reset }: ErrorComponentProps) {
 
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
   head: () => ({
-    // Sinal em producao aberta: compartilhamento com a logo nova do guideline.
+    // Sinal em produção aberta: identidade própria em todas as superfícies.
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1, viewport-fit=cover" },
@@ -93,13 +96,13 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { name: "apple-mobile-web-app-capable", content: "yes" },
       { name: "apple-mobile-web-app-status-bar-style", content: "black-translucent" },
       { name: "apple-mobile-web-app-title", content: "Sinal" },
-      { title: "Micheleto Company · Sinal Growth Intelligence" },
+      { title: "Sinal · Growth Intelligence" },
       {
         name: "description",
         content:
           "Sinal, produto da Micheleto Company em produção aberta: leitura de Growth dos canais de marketing, com demonstração identificada e ausência de dado sem zero fingido.",
       },
-      { property: "og:title", content: "Micheleto Company · Sinal Growth Intelligence" },
+      { property: "og:title", content: "Sinal · Growth Intelligence" },
       {
         property: "og:description",
         content:
@@ -108,8 +111,21 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { property: "og:type", content: "website" },
       { property: "og:url", content: "https://sinal-tawny.vercel.app/" },
       { property: "og:image", content: "https://sinal-tawny.vercel.app/og-image.png" },
+      { property: "og:image:width", content: "1200" },
+      { property: "og:image:height", content: "630" },
+      {
+        property: "og:image:alt",
+        content: "Logo do Sinal: barras de sinal ascendentes com linha de decisão e nó no pico",
+      },
+      { name: "twitter:title", content: "Sinal · Growth Intelligence" },
       { name: "twitter:image", content: "https://sinal-tawny.vercel.app/og-image.png" },
+      {
+        name: "twitter:image:alt",
+        content: "Logo do Sinal: barras de sinal ascendentes com linha de decisão e nó no pico",
+      },
       { name: "twitter:card", content: "summary_large_image" },
+      { name: "msapplication-TileColor", content: "#07182E" },
+      { name: "msapplication-TileImage", content: "icon-192.png" },
     ],
     links: [
       { rel: "preconnect", href: "https://fonts.googleapis.com" },
@@ -123,7 +139,49 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
         href: appCss,
       },
       { rel: "icon", href: `${import.meta.env.BASE_URL}icon.svg`, type: "image/svg+xml" },
-      { rel: "alternate icon", href: `${import.meta.env.BASE_URL}favicon.ico` },
+      {
+        rel: "icon",
+        href: `${import.meta.env.BASE_URL}icon-192.png`,
+        type: "image/png",
+        sizes: "192x192",
+      },
+      {
+        rel: "icon",
+        href: `${import.meta.env.BASE_URL}icon-512.png`,
+        type: "image/png",
+        sizes: "512x512",
+      },
+      { rel: "alternate icon", href: `${import.meta.env.BASE_URL}favicon.ico`, sizes: "any" },
+      {
+        rel: "apple-touch-icon",
+        href: `${import.meta.env.BASE_URL}apple-touch-icon.png`,
+        sizes: "180x180",
+      },
+      { rel: "mask-icon", href: `${import.meta.env.BASE_URL}icon.svg`, color: "#1D6FE0" },
+      {
+        rel: "apple-touch-startup-image",
+        href: `${import.meta.env.BASE_URL}splash-750x1334.png`,
+        media:
+          "(device-width: 375px) and (device-height: 667px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)",
+      },
+      {
+        rel: "apple-touch-startup-image",
+        href: `${import.meta.env.BASE_URL}splash-1170x2532.png`,
+        media:
+          "(device-width: 390px) and (device-height: 844px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)",
+      },
+      {
+        rel: "apple-touch-startup-image",
+        href: `${import.meta.env.BASE_URL}splash-1290x2796.png`,
+        media:
+          "(device-width: 430px) and (device-height: 932px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)",
+      },
+      {
+        rel: "apple-touch-startup-image",
+        href: `${import.meta.env.BASE_URL}splash-1536x2048.png`,
+        media:
+          "(device-width: 768px) and (device-height: 1024px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)",
+      },
       { rel: "manifest", href: `${import.meta.env.BASE_URL}manifest.webmanifest` },
     ],
   }),

@@ -19,18 +19,19 @@ import {
   type SpeechRecognitionLike,
 } from "@/lib/bi/speech";
 import { cn } from "@/lib/utils";
+import { SinalMark } from "@/components/bi/sinal-logo";
 import { learnFromFeedback, readLearning, saveLearning } from "@/lib/bi/forecast";
 
 export const Route = createFileRoute("/assistente")({
   head: () => ({
     meta: [
-      { title: "Assistente IA Executivo · Micheleto Company" },
+      { title: "Assistente IA Executivo · Sinal" },
       {
         name: "description",
         content:
           "Converse com os dados da Micheleto Company: receita, ROAS, CAC, metas e leads de cada empresa.",
       },
-      { property: "og:title", content: "Assistente IA Executivo" },
+      { property: "og:title", content: "Assistente IA Executivo · Sinal" },
       {
         property: "og:description",
         content: "Chat analítico para sócios e C-levels da Micheleto Company.",
@@ -247,9 +248,7 @@ function AssistantPage() {
       <div className="flex-1 overflow-y-auto py-6">
         {empty ? (
           <div className="flex h-full flex-col items-center justify-center text-center">
-            <span className="bg-brand-gradient mb-5 flex size-12 items-center justify-center rounded-xl text-[#07182e] shadow-lg">
-              <Sparkles className="size-5" />
-            </span>
+            <SinalMark className="mb-5 size-14 rounded-2xl shadow-lg" label="Sinal" />
             <h1 className="text-2xl font-semibold tracking-tight">Assistente IA Executivo</h1>
             <p className="mt-2 max-w-md text-sm text-muted-foreground">
               Pergunte sobre receita, investimento, ROAS, CAC, metas e leads de todas as empresas da{" "}

@@ -24,7 +24,10 @@ describe("PWA do Sinal (instalável, lojas, offline honesto)", () => {
     const purposes = manifest.icons.map((i: { purpose: string }) => i.purpose);
     expect(purposes).toContain("any");
     expect(purposes).toContain("maskable");
-    for (const iconEntry of manifest.icons) expect(iconEntry.src).toBe("icon.svg");
+    const srcs = manifest.icons.map((i: { src: string }) => i.src);
+    expect(srcs).toContain("icon-192.png");
+    expect(srcs).toContain("icon-512.png");
+    expect(srcs).toContain("icon-maskable-512.png");
   });
 
   it("ícone maskable usa a logo oficial clara sobre azul profundo, com margem", () => {
@@ -33,7 +36,7 @@ describe("PWA do Sinal (instalável, lojas, offline honesto)", () => {
     expect(icon).not.toContain("M de growth");
     expect(icon).toContain("#1D6FE0");
     expect(icon).toContain("#7FE3B1");
-    expect(icon).toContain('viewBox="0 0 96 96"');
+    expect(icon).toContain('viewBox="0 0 512 512"');
   });
 
   it("service worker nunca cacheia dado, API ou sessão; offline é honesto", () => {
@@ -41,7 +44,8 @@ describe("PWA do Sinal (instalável, lojas, offline honesto)", () => {
     expect(sw).toContain("offline.html");
     expect(sw).not.toContain("/api/");
     // Só a casca pública entra em cache; nada de rota do app ou resposta logada.
-    expect(sw).toContain('const SHELL = ["offline.html", "icon.svg", "manifest.webmanifest"]');
+    expect(sw).toContain('"icon-192.png"');
+    expect(sw).toContain('"icon-512.png"');
     expect(offline).toContain("Sem conexão");
     expect(offline).toContain("não guarda dado");
     expect(offline).toContain('lang="pt-BR"');

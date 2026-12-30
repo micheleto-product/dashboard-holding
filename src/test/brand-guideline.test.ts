@@ -42,8 +42,8 @@ describe("Brand Guideline Sinal (19/12/2026)", () => {
   it("compartilhamento usa a logo nova e robots protege login e API", () => {
     expect(root).toContain("og:image");
     expect(root).toContain("og-image.png");
-    // Ícone do navegador é o SVG oficial (texto, publicável); favicon.png
-    // binário nunca subiu e retornava 404 ao vivo em 29/12/2026.
+    // Ícone do navegador: SVG oficial + PNG 192/512 + favicon.ico gerados
+    // da mesma geometria (30/12/2026); og-image.png existe em public/.
     expect(root).toContain("icon.svg");
     expect(robots).toContain("Disallow: /api/");
     expect(robots).toContain("Disallow: /contas");

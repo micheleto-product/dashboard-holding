@@ -37,13 +37,13 @@ import type { Kpi } from "@/lib/bi/types";
 export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
-      { title: "Resumo Executivo · Micheleto Company" },
+      { title: "Resumo Executivo · Sinal" },
       {
         name: "description",
         content:
           "Visão consolidada de receita, investimento, CAC, ROAS e leads de todas as empresas da Micheleto Company.",
       },
-      { property: "og:title", content: "Resumo Executivo · Micheleto Company" },
+      { property: "og:title", content: "Resumo Executivo · Sinal" },
       {
         property: "og:description",
         content: "Saúde do grupo em uma tela: KPIs consolidados e comparativo por empresa.",
@@ -276,7 +276,7 @@ function HoldingSummary() {
           {data.items.map((it) => (
             <article key={it.brand.id} className="min-w-0 rounded-lg border bg-card p-4">
               <div className="flex items-center gap-3">
-                <BrandMark initials={it.brand.initials} />
+                <BrandMark initials={it.brand.initials} brandId={it.brand.id} />
                 <div className="min-w-0 leading-tight">
                   <p className="font-medium break-words">{it.brand.name}</p>
                   <p className="text-[11px] text-muted-foreground">{it.brand.segment}</p>
@@ -356,7 +356,7 @@ function HoldingSummary() {
                 >
                   <td className="px-5 py-3">
                     <div className="flex items-center gap-3">
-                      <BrandMark initials={it.brand.initials} />
+                      <BrandMark initials={it.brand.initials} brandId={it.brand.id} />
                       <div className="leading-tight">
                         <p className="font-medium">{it.brand.name}</p>
                         <p className="text-[11px] text-muted-foreground">{it.brand.segment}</p>

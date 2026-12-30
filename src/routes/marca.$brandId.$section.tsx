@@ -35,7 +35,7 @@ export const Route = createFileRoute("/marca/$brandId/$section")({
       : "Esta página não existe.";
     return {
       meta: [
-        { title: `${title} · Holding Growth Intelligence` },
+        { title: `${title} · Sinal` },
         { name: "description", content: description },
         { property: "og:title", content: title },
         { property: "og:description", content: description },
@@ -83,7 +83,7 @@ function BrandSectionPage() {
         description={section.description}
         actions={
           <div className="flex items-center gap-2 rounded-lg border bg-card px-3 py-1.5">
-            <BrandMark initials={brand.initials} className="size-6 text-[10px]" />
+            <BrandMark initials={brand.initials} brandId={brand.id} className="size-6 text-[10px]" />
             <span className="text-xs text-muted-foreground">{brand.segment}</span>
           </div>
         }
