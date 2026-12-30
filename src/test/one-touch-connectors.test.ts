@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  LINKEDIN_API_PATHS,
   ONE_TOUCH_CONNECTORS,
   isLinkedInAuthorizeUrl,
   linkedInStatusLabel,
@@ -31,6 +32,17 @@ describe("lista de integrações sucinta", () => {
     expect(ONE_TOUCH_CONNECTORS.find((c) => c.id === "linkedin")?.state).toBe("live");
     for (const c of ONE_TOUCH_CONNECTORS.filter((c) => c.id !== "linkedin")) {
       expect(c.state).toBe("prepared");
+    }
+  });
+
+  it("caminhos da API não repetem /api (base já termina em /api)", () => {
+    expect(LINKEDIN_API_PATHS).toEqual({
+      status: "/status",
+      start: "/auth/linkedin/start",
+      disconnect: "/disconnect/linkedin",
+    });
+    for (const path of Object.values(LINKEDIN_API_PATHS)) {
+      expect(`/api${path}`).not.toContain("/api/api");
     }
   });
 

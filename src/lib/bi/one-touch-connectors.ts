@@ -35,6 +35,17 @@ export const ONE_TOUCH_CONNECTORS: OneTouchConnector[] = [
   { id: "crm", name: "CRM", info: "Funil e receita", state: "prepared" },
 ];
 
+/**
+ * Caminhos relativos à base da API (que já termina em /api na Vercel).
+ * Nunca repetir /api aqui: /api/api/status foi o bug que fazia a linha do
+ * LinkedIn mostrar "Não consegui conferir agora" mesmo logado.
+ */
+export const LINKEDIN_API_PATHS = {
+  status: "/status",
+  start: "/auth/linkedin/start",
+  disconnect: "/disconnect/linkedin",
+} as const;
+
 /** Só aceita mandar a pessoa para a tela oficial do LinkedIn. */
 export function isLinkedInAuthorizeUrl(value: unknown): value is string {
   if (typeof value !== "string") return false;

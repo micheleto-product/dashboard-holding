@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { SINAL_API_URL, useAuth } from "./auth-state";
 import {
   isLinkedInAuthorizeUrl,
+  LINKEDIN_API_PATHS,
   linkedInStatusLabel,
   type LinkedInConnectionStatus,
 } from "@/lib/bi/one-touch-connectors";
@@ -28,7 +29,7 @@ export function LinkedInConnect({ compact = false }: { compact?: boolean }) {
       return;
     }
     try {
-      const res = await fetch(`${SINAL_API_URL}/api/status`, { credentials: "include" });
+      const res = await fetch(`${SINAL_API_URL}${LINKEDIN_API_PATHS.status}`, { credentials: "include" });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data.linkedin) throw new Error("status");
       setStatus({
@@ -70,7 +71,7 @@ export function LinkedInConnect({ compact = false }: { compact?: boolean }) {
     setBusy("connect");
     setError("");
     try {
-      const res = await fetch(`${SINAL_API_URL}/auth/linkedin/start`, {
+      const res = await fetch(`${SINAL_API_URL}${LINKEDIN_API_PATHS.start}`, {
         method: "POST",
         credentials: "include",
         headers: { "content-type": "application/json" },
@@ -99,7 +100,7 @@ export function LinkedInConnect({ compact = false }: { compact?: boolean }) {
     setBusy("disconnect");
     setError("");
     try {
-      const res = await fetch(`${SINAL_API_URL}/api/disconnect/linkedin`, {
+      const res = await fetch(`${SINAL_API_URL}${LINKEDIN_API_PATHS.disconnect}`, {
         method: "POST",
         credentials: "include",
         headers: { "content-type": "application/json" },
