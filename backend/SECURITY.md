@@ -24,8 +24,8 @@ inventado. Segurança desde a primeira linha, não remendo depois.
 - **Rate limit**: 60 req/min por IP+rota; 10 req/min nas rotas de auth.
 - **Bloqueio de força bruta**: 5 falhas de login por conta+IP travam por
   15 min (teto de 20 por conta contra ataque distribuído), sem revelar se
-  a conta existe; sucesso limpa o par conta+IP. Contador em memória por
-  instância: fechamento completo pede contador compartilhado no KV.
+  a conta existe; sucesso limpa o par conta+IP. Contador compartilhado no KV
+  (atômico via Lua, chave anonimizada por HMAC); memória é só camada se o KV cair.
 - **Revogação de sessão**: cada conta tem versão de sessão; desativar ou
   revogar sobe a versão e cookie antigo morre na hora, mesmo assinado.
 - **Política de senha**: 12+ caracteres, fora de lista de senhas comuns e
@@ -70,16 +70,16 @@ inventado. Segurança desde a primeira linha, não remendo depois.
 - [ ] Isolamento multi-tenant no servidor (conexões/snapshots por holding
       com CAS no KV) antes de vender para outra holding: hoje outra holding
       recebe 403 nas empresas/conexões da Micheleto Company, por segurança.
-- [ ] Concorrência entre instâncias serverless nas coleções do KV
-      (contas, conexões, snapshots, opt-ins): leitura-modificação-escrita
-      sem CAS pode perder atualização simultânea; bloqueio de login já é
-      atômico no KV.
-- [ ] Atualizações do Node e do sistema em dia; revisar dependências
-      (hoje: nenhuma dependência externa no back-end).
+- [x] Concorrência entre instâncias serverless nas coleções do KV
+      (contas, conexões, snapshots, opt-ins, auditoria): CAS via Lua com
+      reaplicação, testado em `backend/test/kv-cas.test.mjs`.
+- [x] Dependências vigiadas pelo Dependabot semanal (npm e GitHub Actions,
+      `.github/dependabot.yml`); back-end sem dependência externa. Alertas de
+      segurança do repositório: ligar nas configurações (passo do dono, grátis).
 - [ ] Monitorar logs de `oauth linkedin callback inválido` e `rate_limited`.
 - [ ] Rotacionar chaves se alguém sair do projeto ou houver suspeita.
 - [ ] Ao crescer: trocar arquivo JSON por Postgres, chaves por usuário com
       hash no banco, e sessão com expiração curta para o front.
 - [ ] Solicitar Community Management API ao LinkedIn para analytics da
       página; revisar escopos pedidos (mínimo necessário).
-- [ ] Política de privacidade pública antes da solicitação ao LinkedIn.
+- [x] Política de privacidade, termos e exclusão de conta públicos no site.
