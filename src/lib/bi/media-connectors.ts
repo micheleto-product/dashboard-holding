@@ -2,9 +2,25 @@ export const MEDIA_SECTION_IDS = ["facebook", "instagram", "linkedin", "tiktok"]
 
 export type MediaSectionId = (typeof MEDIA_SECTION_IDS)[number];
 
-/** Página de marca é demonstração, exceto LinkedIn da Micheleto Growth: sem dado até conectar. */
+/**
+ * Página de marca é demonstração, exceto canais com leitura real do
+ * servidor: Instagram/Facebook/Meta Ads, Google (GA4/Search Console/
+ * YouTube/Google Ads), TikTok, CRM e LinkedIn. Conta conectada na
+ * empresa mostra dado real; sem conexão, "Sem dado", nunca demo.
+ */
+const REAL_SECTION_IDS = [
+  "instagram",
+  "facebook",
+  "meta-ads",
+  "site-seo",
+  "tiktok",
+  "revops",
+  "linkedin",
+] as const;
+
 export function isDemoSectionPage(brandId: string, sectionId: string): boolean {
-  return !(sectionId === "linkedin" && brandId === LINKEDIN_CONNECTOR.brandId);
+  void brandId;
+  return !(REAL_SECTION_IDS as readonly string[]).includes(sectionId);
 }
 export function isMediaSection(id: string): id is MediaSectionId {
   return (MEDIA_SECTION_IDS as readonly string[]).includes(id);

@@ -13,6 +13,13 @@ import { periodLabel } from "@/lib/bi/period";
 import { isDemoSectionPage, isMediaSection, LINKEDIN_CONNECTOR } from "@/lib/bi/media-connectors";
 import { useAuth } from "@/components/bi/auth-state";
 import { LinkedInConnect } from "@/components/bi/linkedin-connect";
+import { MetaRealData } from "@/components/bi/channel-real-data";
+import {
+  CrmRealData,
+  GoogleRealData,
+  NoRealDataPanel,
+  TikTokRealData,
+} from "@/components/bi/real-panels";
 import { canViewBrand, canViewSection, permissionLabel } from "@/lib/bi/auth";
 
 export const Route = createFileRoute("/marca/$brandId/$section")({
@@ -108,20 +115,71 @@ function BrandSectionPage() {
               <>Estado e dados reais logo abaixo, direto da API oficial.</>
             ) : (
               <>
-                O LinkedIn pessoal conecta na {LINKEDIN_CONNECTOR.brandName}. Aqui, demonstração
-                identificada até conectar a fonte desta empresa.
+                O LinkedIn pessoal conecta na {LINKEDIN_CONNECTOR.brandName}. Aqui, sem dado até
+                conectar a fonte desta empresa.
               </>
             )
           ) : (
-            <>
-              Os números exibidos são dados de demonstração identificados até conectar a fonte
-              oficial ou importar CSV pela importação universal.
-            </>
+            <>Estado e dados reais logo abaixo, direto da fonte oficial conectada.</>
           )}
         </div>
       ) : null}
-      {sectionId === "linkedin" && brandId === LINKEDIN_CONNECTOR.brandId ? (
-        <LinkedInConnect />
+      {sectionId === "linkedin" ? (
+        brandId === LINKEDIN_CONNECTOR.brandId ? (
+          <LinkedInConnect />
+        ) : (
+          <NoRealDataPanel>
+            O LinkedIn pessoal está conectado na {LINKEDIN_CONNECTOR.brandName}. Para esta
+            empresa, conecte a fonte dela em Conectar contas. Sem conexão, sem número.
+          </NoRealDataPanel>
+        )
+      ) : sectionId === "instagram" || sectionId === "facebook" ? (
+        <MetaRealData
+          brandId={brandId}
+          brandName={brand.name}
+          service={sectionId}
+          title={section.title}
+        />
+      ) : sectionId === "meta-ads" ? (
+        <div className="space-y-4">
+          <MetaRealData
+            brandId={brandId}
+            brandName={brand.name}
+            service="meta-ads"
+            title="Meta Ads"
+          />
+          <GoogleRealData
+            brandId={brandId}
+            brandName={brand.name}
+            service="google-ads"
+            title="Google Ads"
+          />
+        </div>
+      ) : sectionId === "site-seo" ? (
+        <div className="space-y-4">
+          <GoogleRealData
+            brandId={brandId}
+            brandName={brand.name}
+            service="ga4"
+            title="Google Analytics 4"
+          />
+          <GoogleRealData
+            brandId={brandId}
+            brandName={brand.name}
+            service="search-console"
+            title="Google Search Console"
+          />
+          <GoogleRealData
+            brandId={brandId}
+            brandName={brand.name}
+            service="youtube"
+            title="YouTube"
+          />
+        </div>
+      ) : sectionId === "tiktok" ? (
+        <TikTokRealData brandId={brandId} brandName={brand.name} />
+      ) : sectionId === "revops" ? (
+        <CrmRealData brandId={brandId} brandName={brand.name} />
       ) : (
         <>
           <KpiGrid kpis={data.kpis} />

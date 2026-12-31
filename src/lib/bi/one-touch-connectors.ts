@@ -272,6 +272,17 @@ export function googleMetricRows(
   });
 }
 
+/** Cartões da página do canal: ausência vira null ("Sem dado"). */
+export function googleMetricCards(
+  service: GoogleServiceId,
+  snapshot: GoogleSnapshot | null,
+): { label: string; value: number | null }[] {
+  return GOOGLE_METRIC_LABELS[service].map(([key, label, group]) => {
+    const value = snapshot?.metrics[group]?.[key];
+    return { label, value: typeof value === "number" ? value : null };
+  });
+}
+
 /** Nome escolhido da conta/propriedade/canal, para a linha da lista. */
 export function googleSelectionLabel(
   service: GoogleServiceId,
@@ -414,6 +425,21 @@ export function metaMetricRows(
   });
 }
 
+/**
+ * Cartões da página do canal: toda métrica esperada aparece; a que a API
+ * não entregou fica null para a tela mostrar "Sem dado", nunca zero nem
+ * demonstração misturada com a leitura real.
+ */
+export function metaMetricCards(
+  service: MetaServiceId,
+  snapshot: MetaSnapshot | null,
+): { label: string; value: number | null }[] {
+  return META_METRIC_LABELS[service].map(([key, label, group]) => {
+    const value = snapshot?.metrics[group]?.[key];
+    return { label, value: typeof value === "number" ? value : null };
+  });
+}
+
 export function metaSelectionLabel(
   service: MetaServiceId,
   selection: MetaSelection | undefined,
@@ -533,6 +559,15 @@ export function tiktokMetricRows(
   });
 }
 
+export function tiktokMetricCards(
+  snapshot: TikTokSnapshot | null,
+): { label: string; value: number | null }[] {
+  return TIKTOK_METRIC_LABELS.map(([key, label]) => {
+    const value = snapshot?.metrics[key];
+    return { label, value: typeof value === "number" ? value : null };
+  });
+}
+
 export function tiktokStatusLabel(status: TikTokConnectionStatus | null): {
   label: string;
   tone: "success" | "warning" | "neutral";
@@ -611,6 +646,15 @@ export function crmMetricRows(
   return CRM_METRIC_LABELS.flatMap(([key, label]) => {
     const value = snapshot.metrics[key];
     return typeof value === "number" ? [{ label, value }] : [];
+  });
+}
+
+export function crmMetricCards(
+  snapshot: CrmSnapshot | null,
+): { label: string; value: number | null }[] {
+  return CRM_METRIC_LABELS.map(([key, label]) => {
+    const value = snapshot?.metrics[key];
+    return { label, value: typeof value === "number" ? value : null };
   });
 }
 

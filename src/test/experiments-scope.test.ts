@@ -40,9 +40,10 @@ describe("escopo do resumo e demonstração identificada", () => {
     expect(canViewHoldingSummary(PRESENTATION_USERS[0]!)).toBe(true);
     expect(canViewHoldingSummary(null)).toBe(false);
   });
-  it("toda página de marca é demonstração, exceto LinkedIn real da Micheleto Growth", () => {
-    expect(isDemoSectionPage("sinal", "revops")).toBe(true);
-    expect(isDemoSectionPage("sinal", "linkedin")).toBe(true);
+  it("canal conectável é dado real ou Sem dado, nunca demonstração", () => {
+    expect(isDemoSectionPage("sinal", "revops")).toBe(false);
+    expect(isDemoSectionPage("sinal", "eventos")).toBe(true);
+    expect(isDemoSectionPage("sinal", "linkedin")).toBe(false);
     expect(isDemoSectionPage("micheleto-growth", "linkedin")).toBe(false);
   });
 });
@@ -57,7 +58,12 @@ describe("experimentos e decisões do plano", () => {
   it("concluir ou decidir exige aprendizado; custo ausente não vira zero", () => {
     expect(validateExperiment({ ...base, status: "concluido" })).toMatch(/aprendizado/);
     expect(
-      validateExperiment({ ...base, status: "concluido", decision: "cortar", learning: "Sem resposta" }),
+      validateExperiment({
+        ...base,
+        status: "concluido",
+        decision: "cortar",
+        learning: "Sem resposta",
+      }),
     ).toBeNull();
     expect(experimentSummary([base]).knownCost).toBeNull();
     expect(experimentSummary([{ ...base, costBRL: 0 }])).toMatchObject({
@@ -76,12 +82,19 @@ describe("experimentos e decisões do plano", () => {
 describe("gráfico acessível", () => {
   it("resume série em texto, sem depender de tooltip", () => {
     const summary = chartSummary({
-      kind: "line", title: "Receita", format: "currency",
+      kind: "line",
+      title: "Receita",
+      format: "currency",
       series: [{ key: "receita", label: "Receita", color: 1 }],
-      data: [{ label: "jan", receita: 100 }, { label: "fev", receita: 300 }],
+      data: [
+        { label: "jan", receita: 100 },
+        { label: "fev", receita: 300 },
+      ],
     });
     expect(summary).toContain("Receita");
     expect(summary).toContain("maior");
-    expect(chartSummary({ kind: "vbar", title: "Canais", format: "number", data: [] })).toContain("sem dado");
+    expect(chartSummary({ kind: "vbar", title: "Canais", format: "number", data: [] })).toContain(
+      "sem dado",
+    );
   });
 });

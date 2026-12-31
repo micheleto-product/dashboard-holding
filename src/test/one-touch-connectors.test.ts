@@ -13,6 +13,7 @@ import {
   parseGoogleSnapshot,
   META_API_PATHS,
   isMetaAuthorizeUrl,
+  metaMetricCards,
   metaMetricRows,
   metaStatusLabel,
   parseMetaSnapshot,
@@ -246,6 +247,13 @@ describe("Meta gratuita em um toque", () => {
       { label: "Seguidores", value: 80 },
       { label: "Publicações", value: 12 },
     ]);
+    // Página do canal: ausência vira null ("Sem dado"), nunca zero nem demo.
+    expect(metaMetricCards("instagram", snap)).toEqual([
+      { label: "Seguidores", value: 80 },
+      { label: "Alcance (28 dias)", value: null },
+      { label: "Publicações", value: 12 },
+    ]);
+    expect(metaMetricCards("instagram", null).every((c) => c.value === null)).toBe(true);
   });
 });
 
@@ -302,9 +310,9 @@ describe("CRM gratuito via webhook", () => {
       expect(`/api${path}`).not.toContain("/api/api");
     }
     expect(crmStatusLabel(null).label).toBe("Verificando");
-    expect(
-      crmStatusLabel({ configured: true, connected: false, sourceName: null }).label,
-    ).toBe("Não conectado");
+    expect(crmStatusLabel({ configured: true, connected: false, sourceName: null }).label).toBe(
+      "Não conectado",
+    );
     expect(
       crmStatusLabel({ configured: true, connected: true, sourceName: null, lastEventAt: null })
         .label,
@@ -325,7 +333,14 @@ describe("CRM gratuito via webhook", () => {
       period: "Desde a conexão do CRM",
       sourceName: "CRM Teste",
       metrics: {
-        crm: { leads: 3, dealsCreated: null, dealsWon: 1, dealsLost: null, revenueWon: 2000, events: 4 },
+        crm: {
+          leads: 3,
+          dealsCreated: null,
+          dealsWon: 1,
+          dealsLost: null,
+          revenueWon: 2000,
+          events: 4,
+        },
       },
     });
     expect(crmMetricRows(snapshot)).toEqual([

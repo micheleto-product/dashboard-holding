@@ -19,6 +19,15 @@ describe("Mídias e conector LinkedIn", () => {
     expect(Object.keys(LINKEDIN_CONNECTOR).sort()).toEqual(["brandId", "brandName", "id", "name"]);
     // Página não é demonstração: ausência de dado aparece como ausência.
     expect(isDemoSectionPage("micheleto-growth", "linkedin")).toBe(false);
-    expect(isDemoSectionPage("sinal", "linkedin")).toBe(true);
+    expect(isDemoSectionPage("sinal", "linkedin")).toBe(false);
+    // Instagram/Facebook leem snapshot real da Meta: página nunca é demo.
+    expect(isDemoSectionPage("micheleto-growth", "instagram")).toBe(false);
+    expect(isDemoSectionPage("sinal", "instagram")).toBe(false);
+    expect(isDemoSectionPage("micheleto-growth", "facebook")).toBe(false);
+    // Todo canal com conta conectável lê snapshot real, sem demo misturada.
+    for (const id of ["meta-ads", "site-seo", "tiktok", "revops"]) {
+      expect(isDemoSectionPage("micheleto-growth", id)).toBe(false);
+    }
+    expect(isDemoSectionPage("micheleto-growth", "eventos")).toBe(true);
   });
 });
