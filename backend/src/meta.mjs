@@ -47,7 +47,13 @@ async function requestJson(fetchImpl, url) {
   let body = null;
   try { body = text ? JSON.parse(text) : null; } catch { body = null; }
   if (!res.ok || body?.error) {
-    const err = new Error(`Meta respondeu ${res.status}`);
+    const detail = body?.error
+      ? [body.error.type, body.error.code, body.error.error_subcode, body.error.message]
+          .filter((part) => part !== undefined && part !== null && part !== "")
+          .join(" · ")
+          .slice(0, 300)
+      : "";
+    const err = new Error(`Meta respondeu ${res.status}${detail ? `: ${detail}` : ""}`);
     err.status = res.status;
     throw err;
   }
