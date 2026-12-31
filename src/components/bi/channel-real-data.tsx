@@ -8,6 +8,7 @@ import {
   metaSelectionLabel,
   metaStatusLabel,
   parseMetaSnapshot,
+  snapshotFreshness,
   type MetaConnectionStatus,
   type MetaServiceId,
   type MetaSnapshot,
@@ -110,6 +111,7 @@ export function MetaRealData({
   const chosen = metaSelectionLabel(service, status?.selection);
   const connected = Boolean(status?.connected && chosen);
   const cards = metaMetricCards(service, connected ? snapshot : null);
+  const freshness = connected ? snapshotFreshness(snapshot?.fetchedAt) : null;
   const readAt = snapshot
     ? new Intl.DateTimeFormat("pt-BR", {
         day: "2-digit",
@@ -127,7 +129,7 @@ export function MetaRealData({
           <strong>{connected ? chosen : `${title} · ${view.label}`}</strong>
           <span className="block text-xs text-muted-foreground">
             {connected
-              ? `Fonte: API oficial da Meta${readAt ? ` · lido em ${readAt}` : " · lendo agora"}${
+              ? `Fonte: API oficial da Meta${readAt ? ` · lido em ${readAt}${freshness ? ` (${freshness.label})` : ""}` : " · lendo agora"}${
                   snapshot ? ` · ${snapshot.period}` : ""
                 }`
               : status === null
@@ -162,6 +164,12 @@ export function MetaRealData({
           </div>
         ))}
       </dl>
+      {freshness?.stale ? (
+        <p role="alert" className="mt-3 text-xs font-medium text-amber-600 dark:text-amber-400">
+          Leitura desatualizada ({freshness.label}). Toque em Atualizar dados antes de decidir
+          verba com estes números.
+        </p>
+      ) : null}
       {error ? (
         <p role="alert" className="mt-3 text-xs text-destructive">
           {error}

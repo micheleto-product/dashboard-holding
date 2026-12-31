@@ -26,6 +26,7 @@ import {
   crmMetricRows,
   crmStatusLabel,
   parseCrmSnapshot,
+  snapshotFreshness,
 } from "@/lib/bi/one-touch-connectors";
 
 describe("lista de integrações sucinta", () => {
@@ -350,5 +351,19 @@ describe("CRM gratuito via webhook", () => {
     ]);
     expect(parseCrmSnapshot({ fetchedAt: "não é data" })).toBeNull();
     expect(crmMetricRows(null)).toEqual([]);
+  });
+});
+
+describe("frescor da leitura", () => {
+  const now = Date.parse("2026-12-31T13:00:00.000Z");
+  it("leitura recente não é desatualizada; velha é sinalizada", () => {
+    expect(snapshotFreshness("2026-12-31T12:59:30.000Z", now)).toEqual({ label: "agora há pouco", stale: false });
+    expect(snapshotFreshness("2026-12-31T10:00:00.000Z", now)).toEqual({ label: "há 3 h", stale: false });
+    expect(snapshotFreshness("2026-12-29T13:00:00.000Z", now)).toEqual({ label: "há 2 dias", stale: true });
+  });
+  it("data inválida, ausente ou futura não inventa frescor", () => {
+    expect(snapshotFreshness(null, now)).toBeNull();
+    expect(snapshotFreshness("não é data", now)).toBeNull();
+    expect(snapshotFreshness("2027-01-01T13:00:00.000Z", now)).toBeNull();
   });
 });

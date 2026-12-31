@@ -14,6 +14,7 @@ import {
   parseCrmSnapshot,
   parseGoogleSnapshot,
   parseTikTokSnapshot,
+  snapshotFreshness,
   tiktokMetricCards,
   tiktokStatusLabel,
   type CrmConnectionStatus,
@@ -98,7 +99,12 @@ function readAtLabel(snapshot: { fetchedAt: string; period: string } | null): st
     hour: "2-digit",
     minute: "2-digit",
   }).format(new Date(snapshot.fetchedAt));
-  return ` · lido em ${readAt} · ${snapshot.period}`;
+  const freshness = snapshotFreshness(snapshot.fetchedAt);
+  const age = freshness ? ` (${freshness.label})` : "";
+  const stale = freshness?.stale
+    ? " · Leitura desatualizada: toque em Atualizar dados antes de decidir verba."
+    : "";
+  return ` · lido em ${readAt}${age} · ${snapshot.period}${stale}`;
 }
 
 /** Status + snapshot da empresa; trocar de empresa zera a leitura. */

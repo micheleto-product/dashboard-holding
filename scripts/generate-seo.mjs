@@ -292,6 +292,32 @@ const articles = [
     ],
     related: ["o-que-e-ltv-e-relacao-com-cac", "payback-do-cac-em-quantos-meses", "cobertura-de-dados-de-marketing"],
   },
+  {
+    slug: "dados-de-marketing-atualizados-para-decidir",
+    title: "Dado de marketing atualizado: fonte, hora da leitura e frescor",
+    description:
+      "Número sem fonte e sem hora da leitura engana a decisão de verba. Como separar leitura frequente de tempo real e quando tratar o dado como desatualizado.",
+    keyword: "dados de marketing atualizados fonte e hora da leitura",
+    date: "2026-12-31",
+    dateBr: "31/12/2026",
+    intro:
+      "Um painel pode mostrar número real e ainda assim levar a decisão errada: basta a leitura ser antiga e ninguém avisar. Fonte, hora da leitura e frescor fazem parte do dado, não são detalhe de tela.",
+    sections: [
+      ["Leitura frequente não é tempo real", [
+        "Muitas plataformas de marketing entregam dado por leitura programada, não por evento instantâneo. Chamar isso de tempo real cria confiança que o dado não sustenta.",
+        "O honesto é mostrar a fonte oficial, a hora da última leitura e o período coberto. Assim quem decide sabe exatamente sobre qual foto do negócio está agindo.",
+      ]],
+      ["Quando o dado fica desatualizado", [
+        "Se a rotina lê uma vez por dia e ao abrir o painel, uma leitura com mais de um dia e meio já merece aviso visível antes de mexer em verba. O número continua real, mas deixou de ser atual.",
+        "Exemplo ilustrativo: campanha pausada ontem ainda aparecendo com investimento de dois dias atrás pode fazer a empresa cortar o canal errado. Exemplo só para mostrar o risco, não é caso de nenhum cliente.",
+      ]],
+      ["O que fazer antes de decidir", [
+        "Confira conta conectada, período e hora da leitura; se estiver desatualizado, atualize a leitura na fonte oficial antes de comparar CAC, CPL ou ROAS entre canais.",
+        "Canal sem conexão não entra com zero: fica Sem dado. Misturar ausência, leitura velha e leitura atual na mesma tabela é o que transforma relatório em chute com aparência de precisão.",
+      ]],
+    ],
+    related: ["cobertura-de-dados-de-marketing", "relatorio-de-growth-para-decidir-verba", "google-analytics-4-e-search-console"],
+  },
 ];
 
 const esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;");

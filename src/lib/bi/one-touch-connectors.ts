@@ -440,6 +440,28 @@ export function metaMetricCards(
   });
 }
 
+/**
+ * Frescor da leitura: dado real velho não pode parecer atual. Leitura
+ * frequente (cron diário + ao abrir) com mais de 36h é sinalizada como
+ * desatualizada para a pessoa tocar em Atualizar dados antes de decidir.
+ */
+export function snapshotFreshness(
+  fetchedAt: string | null | undefined,
+  now: number = Date.now(),
+): { label: string; stale: boolean } | null {
+  if (!fetchedAt) return null;
+  const at = Date.parse(fetchedAt);
+  if (Number.isNaN(at) || at > now + 5 * 60_000) return null;
+  const minutes = Math.max(0, Math.floor((now - at) / 60_000));
+  const stale = minutes > 36 * 60;
+  if (minutes < 2) return { label: "agora há pouco", stale };
+  if (minutes < 60) return { label: `há ${minutes} min`, stale };
+  const hours = Math.floor(minutes / 60);
+  if (hours < 48) return { label: `há ${hours} h`, stale };
+  const days = Math.floor(hours / 24);
+  return { label: days === 1 ? "há 1 dia" : `há ${days} dias`, stale };
+}
+
 export function metaSelectionLabel(
   service: MetaServiceId,
   selection: MetaSelection | undefined,

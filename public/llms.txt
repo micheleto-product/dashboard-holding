@@ -24,6 +24,7 @@
 - [Experimentos de Growth com critério de sucesso e de pausa](https://sinal-tawny.vercel.app/artigos/experimentos-de-growth-com-criterio.html): Experimento de Growth bom nasce com hipótese, métrica, critério de sucesso e critério de pausa. Como testar sem transformar verba em aposta.
 - [Payback do CAC: em quantos meses o cliente se paga](https://sinal-tawny.vercel.app/artigos/payback-do-cac-em-quantos-meses.html): Payback do CAC é o tempo para o cliente devolver o custo de aquisição. Como calcular com margem, por que o prazo importa tanto quanto o valor e o erro de usar receita bruta.
 - [Churn e retenção: crescer sem encher balde furado](https://sinal-tawny.vercel.app/artigos/churn-e-retencao-de-clientes.html): Churn é a taxa de clientes que cancelam. Como calcular, a diferença para retenção e por que adquirir cliente novo sem cuidar de quem já é cliente sai caro.
+- [Dado de marketing atualizado: fonte, hora da leitura e frescor](https://sinal-tawny.vercel.app/artigos/dados-de-marketing-atualizados-para-decidir.html): Número sem fonte e sem hora da leitura engana a decisão de verba. Como separar leitura frequente de tempo real e quando tratar o dado como desatualizado.
 
 ## Regras de leitura dos números
 
