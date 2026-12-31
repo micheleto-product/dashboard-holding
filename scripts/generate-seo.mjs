@@ -162,6 +162,84 @@ const articles = [
     ],
     related: ["como-calcular-roas-e-cpl", "google-analytics-4-e-search-console", "cobertura-de-dados-de-marketing"],
   },
+  {
+    slug: "o-que-e-ltv-e-relacao-com-cac",
+    title: "O que é LTV e como ele conversa com o CAC",
+    description:
+      "LTV é quanto o cliente vale ao longo do tempo. Veja como calcular, a relação LTV/CAC e por que os dois números decidem se crescer compensa.",
+    keyword: "o que é LTV relação LTV CAC",
+    date: "2026-12-31",
+    dateBr: "31/12/2026",
+    intro:
+      "CAC diz quanto custa conquistar um cliente. LTV, do inglês lifetime value, diz quanto esse cliente devolve ao longo da relação. Decidir verba olhando só um dos dois é decidir pela metade.",
+    sections: [
+      ["A conta do LTV", [
+        "Na forma simples: LTV = receita média por cliente no período × tempo médio de permanência, ajustado pela margem quando a decisão é de lucro, não só de receita.",
+        "Exemplo ilustrativo: cliente que paga R$ 100 por mês e fica em média 10 meses devolve R$ 1.000 de receita. Se a margem é metade disso, o valor que realmente sustenta a aquisição é R$ 500. O exemplo é só para mostrar a conta, não é resultado de nenhuma empresa.",
+      ]],
+      ["A relação LTV/CAC", [
+        "Dividir o LTV pelo CAC mostra quantas vezes o cliente paga o próprio custo de aquisição. Relação perto de 1 significa que conquistar o cliente consome quase tudo que ele devolve, antes de pagar o resto da operação.",
+        "Não existe número mágico válido para todo negócio: margem, prazo de retorno e caixa mudam a leitura. O que não muda é a regra de escopo: LTV e CAC precisam falar do mesmo tipo de cliente, canal e período comparável.",
+      ]],
+      ["Onde a conta costuma mentir", [
+        "Usar receita bruta como se fosse lucro, supor permanência longa sem histórico e misturar cliente novo com cliente antigo infla o LTV. Sem histórico suficiente, o honesto é mostrar o LTV como Sem dado ou como estimativa identificada, com a premissa escrita.",
+        "Tempo também importa: LTV que volta em três anos não paga a mídia deste mês. Para decidir verba, acompanhe em quantos meses o CAC se paga, além da relação final.",
+      ]],
+    ],
+    related: ["o-que-e-cac-e-como-calcular", "como-calcular-roas-e-cpl", "relatorio-de-growth-para-decidir-verba"],
+  },
+  {
+    slug: "taxa-de-conversao-do-funil",
+    title: "Taxa de conversão do funil: onde o cliente some",
+    description:
+      "Taxa de conversão mede quantos avançam em cada etapa do funil. Como calcular por etapa, achar o gargalo e não confundir volume com resultado.",
+    keyword: "taxa de conversão funil de vendas",
+    date: "2026-12-31",
+    dateBr: "31/12/2026",
+    intro:
+      "Funil é o caminho entre conhecer a empresa e virar cliente: visita, lead, conversa, proposta, compra. A taxa de conversão de cada etapa mostra onde as pessoas somem, e é ali que o próximo real costuma render mais.",
+    sections: [
+      ["Como calcular por etapa", [
+        "Taxa da etapa = quantos avançaram para a etapa seguinte ÷ quantos entraram na etapa, no mesmo período e escopo.",
+        "Exemplo ilustrativo: 1.000 visitas que geram 100 leads dão 10% de conversão de visita para lead. Se desses 100 leads 10 viram cliente, a conversão de lead para cliente é 10%, e a conversão total, de visita a cliente, é 1%. Exemplo só para mostrar a conta.",
+      ]],
+      ["Achar o gargalo antes de comprar mais tráfego", [
+        "Dobrar o investimento em mídia com um gargalo no meio do funil dobra também o desperdício. Antes de escalar verba, compare as taxas entre canais e períodos: etapa que cai muito em um canal específico aponta problema de página, oferta, velocidade ou qualidade do lead daquele canal.",
+        "Lead barato com conversão baixa para cliente pode sair mais caro que lead caro que compra. É por isso que CPL, taxa de conversão e CAC precisam ser lidos juntos.",
+      ]],
+      ["Cuidados de leitura", [
+        "Definição de lead precisa ser uma só: formulário, conversa iniciada ou cadastro são coisas diferentes. Trocar a definição no meio fabrica melhora ou piora que não existiu.",
+        "Etapa sem medição aparece como Sem dado, nunca como 100% nem como zero. Funil com etapa invisível pede conexão da fonte, como o CRM por webhook, antes de qualquer conclusão sobre aquela etapa.",
+      ]],
+    ],
+    related: ["como-calcular-roas-e-cpl", "o-que-e-cac-e-como-calcular", "cobertura-de-dados-de-marketing"],
+  },
+  {
+    slug: "experimentos-de-growth-com-criterio",
+    title: "Experimentos de Growth com critério de sucesso e de pausa",
+    description:
+      "Experimento de Growth bom nasce com hipótese, métrica, critério de sucesso e critério de pausa. Como testar sem transformar verba em aposta.",
+    keyword: "experimentos de Growth teste A/B critério",
+    date: "2026-12-31",
+    dateBr: "31/12/2026",
+    intro:
+      "Growth não é testar tudo ao mesmo tempo. É transformar cada mudança de verba, canal ou página em um experimento com regra definida antes de rodar, para a decisão final ser leitura de resultado, não opinião.",
+    sections: [
+      ["Antes de rodar: quatro definições", [
+        "Hipótese: o que você espera que aconteça e por quê. Métrica: o número que prova ou refuta, como CPL, CAC ou taxa de conversão. Critério de sucesso: o valor que autoriza escalar. Critério de pausa: o valor ou prazo que manda parar e preservar caixa.",
+        "Exemplo ilustrativo: testar um canal novo por 30 dias com teto de investimento definido, sucesso se o CPL ficar abaixo do CPL atual do canal principal e pausa se gastar o teto sem gerar lead qualificado. Os valores são de cada empresa, o exemplo só mostra a estrutura.",
+      ]],
+      ["Durante: uma variável por vez", [
+        "Mudar canal, criativo, público e página ao mesmo tempo impede saber o que causou o resultado. Quando não der para isolar, registre o que mudou junto, para a leitura não fingir precisão que não tem.",
+        "Acompanhe cobertura durante o teste: se a fonte de dados cair no meio, o período sem leitura é lacuna, não resultado zero.",
+      ]],
+      ["Depois: decidir e registrar", [
+        "Ao fim, a decisão é uma de três: escalar, manter ou cortar, sempre com o aprendizado escrito. Experimento que não vira registro é gasto que a empresa paga de novo no próximo trimestre.",
+        "Critério definido antes protege dos dois erros clássicos: escalar no entusiasmo de um dia bom e insistir por apego em canal que já mostrou que não entrega.",
+      ]],
+    ],
+    related: ["relatorio-de-growth-para-decidir-verba", "taxa-de-conversao-do-funil", "cobertura-de-dados-de-marketing"],
+  },
 ];
 
 const esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;");
@@ -228,8 +306,8 @@ for (const a of articles) {
         headline: a.title,
         description: a.description,
         inLanguage: "pt-BR",
-        datePublished: DATE,
-        dateModified: DATE,
+        datePublished: a.date || DATE,
+        dateModified: a.date || DATE,
         author: { "@type": "Organization", name: "Micheleto Company" },
         publisher: { "@type": "Organization", name: "Micheleto Company" },
         mainEntityOfPage: canonical,
@@ -254,7 +332,7 @@ for (const a of articles) {
   const body = `<nav class="crumbs" aria-label="Você está aqui"><a href="../">Sinal</a> › <a href="./">Artigos</a> › ${esc(a.title)}</nav>
 <article>
 <h1>${esc(a.title)}</h1>
-<p class="meta">Publicado em ${DATE_BR} · Micheleto Company · Leitura de Growth sem dado inventado</p>
+<p class="meta">Publicado em ${a.dateBr || DATE_BR} · Micheleto Company · Leitura de Growth sem dado inventado</p>
 <p>${esc(a.intro)}</p>
 ${sections}
 <p><a class="cta" href="${cta(a.slug)}">Conhecer o Sinal</a></p>
@@ -295,14 +373,14 @@ writeFileSync(join(root, "public", "artigos", "index.html"),
 const urls = [
   [`${BASE}/`, "1.0"],
   [`${BASE}/artigos/`, "0.9"],
-  ...articles.map((a) => [`${BASE}/artigos/${a.slug}.html`, "0.8"]),
+  ...articles.map((a) => [`${BASE}/artigos/${a.slug}.html`, "0.8", a.date || DATE]),
   [`${BASE}/privacidade.html`, "0.3"],
   [`${BASE}/termos.html`, "0.3"],
   [`${BASE}/exclusao-de-conta.html`, "0.3"],
 ];
 const sitemap = `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-${urls.map(([u, p]) => `  <url><loc>${u}</loc><lastmod>${DATE}</lastmod><priority>${p}</priority></url>`).join("\n")}
+${urls.map(([u, p, d]) => `  <url><loc>${u}</loc><lastmod>${d || DATE}</lastmod><priority>${p}</priority></url>`).join("\n")}
 </urlset>
 `;
 writeFileSync(join(root, "public", "sitemap.xml"), sitemap);
