@@ -44,6 +44,7 @@ import {
   listMetaAdAccounts,
   listMetaPages,
   META_SCOPES,
+  pickAutoAdAccount,
   revokeMetaToken,
 } from "./meta.mjs";
 import { syncMeta } from "./meta-sync.mjs";
@@ -1170,6 +1171,19 @@ export function createHandler({ config, store, fetchImpl = fetch }) {
           connectedAt: new Date().toISOString(),
           selection: previous?.selection || {},
         });
+        // Uma única conta de anúncios autorizada entra sozinha, sem misturar
+        // outras: conectar e o dado real já aparece na empresa.
+        try {
+          const autoAds = pickAutoAdAccount(await listMetaAdAccounts(config, token.access_token, fetchImpl));
+          if (autoAds && previous?.selection?.adAccountId !== autoAds.id) {
+            const saved = await store.loadProviderConnection("meta", claims.brand);
+            await store.saveProviderConnection("meta", claims.brand, {
+              ...saved,
+              selection: { ...(saved?.selection || {}), adAccountId: autoAds.id, adAccountName: autoAds.name },
+            });
+            await syncMeta({ config, store, brand: claims.brand, fetchImpl }).catch(() => null);
+          }
+        } catch { /* descoberta falhou: seletor em Conectar contas resolve */ }
         log("info", "meta conectado via oauth", { brand: claims.brand });
         return redirect(res, config.frontendRedirectUrl, "meta=conectado");
       }
@@ -1207,7 +1221,17 @@ export function createHandler({ config, store, fetchImpl = fetch }) {
           read("adAccounts", () => listMetaAdAccounts(config, connection.accessToken, fetchImpl)),
         ]);
         const instagram = pages.flatMap((p) => (p.instagram ? [{ ...p.instagram, pageId: p.id, pageName: p.name }] : []));
-        return send(req, res, 200, { ok: true, brand, options: { facebook: pages, instagram, metaAds: adAccounts }, errors });
+        // Conexão antiga sem conta escolhida: se só uma foi autorizada,
+        // seleciona ela agora e já sincroniza, sem pedir reconectar.
+        let selection = connection.selection || {};
+        let snapshot = null;
+        const autoAds = selection.adAccountId ? null : pickAutoAdAccount(adAccounts);
+        if (autoAds) {
+          selection = { ...selection, adAccountId: autoAds.id, adAccountName: autoAds.name };
+          await store.saveProviderConnection("meta", brand, { ...connection, selection });
+          snapshot = (await syncMeta({ config, store, brand, fetchImpl }).catch(() => null))?.snapshot || null;
+        }
+        return send(req, res, 200, { ok: true, brand, options: { facebook: pages, instagram, metaAds: adAccounts }, selection, snapshot, errors });
       }
 
       if (req.method === "POST" && path === "/api/meta/select") {
@@ -1222,18 +1246,28 @@ export function createHandler({ config, store, fetchImpl = fetch }) {
           listMetaPages(config, connection.accessToken, fetchImpl).catch(() => []),
           listMetaAdAccounts(config, connection.accessToken, fetchImpl).catch(() => []),
         ]);
-        const pagePick = body.pageId == null || body.pageId === "" ? null : pages.find((p) => p.id === String(body.pageId)) || undefined;
-        const igPick = body.instagramId == null || body.instagramId === ""
-          ? null
-          : pages.flatMap((p) => (p.instagram ? [{ ...p.instagram, pageId: p.id }] : [])).find((i) => i.id === String(body.instagramId)) || undefined;
-        const adsPick = body.adAccountId == null || body.adAccountId === "" ? null : adAccounts.find((a) => a.id === String(body.adAccountId)) || undefined;
-        if ([pagePick, igPick, adsPick].some((v) => v === undefined)) return fail(req, res, 400, "unknown_selection");
+        // Campo ausente mantém a escolha atual: escolher Meta Ads nunca
+        // apaga Instagram/Facebook já ligados, e vice-versa.
+        const previousSelection = connection.selection || {};
+        const pagePick = !("pageId" in body) ? undefined
+          : body.pageId == null || body.pageId === "" ? null
+          : pages.find((p) => p.id === String(body.pageId)) || "unknown";
+        const igPick = !("instagramId" in body) ? undefined
+          : body.instagramId == null || body.instagramId === "" ? null
+          : pages.flatMap((p) => (p.instagram ? [{ ...p.instagram, pageId: p.id }] : [])).find((i) => i.id === String(body.instagramId)) || "unknown";
+        const adsPick = !("adAccountId" in body) ? undefined
+          : body.adAccountId == null || body.adAccountId === "" ? null
+          : adAccounts.find((a) => a.id === String(body.adAccountId)) || "unknown";
+        if ([pagePick, igPick, adsPick].some((v) => v === "unknown")) return fail(req, res, 400, "unknown_selection");
         // Instagram escolhido define a página dele; sem página não há leitura.
         const page = igPick ? pages.find((p) => p.id === igPick.pageId) : pagePick;
         const selection = {
-          pageId: page?.id || null, pageName: page?.name || null,
-          instagramId: igPick?.id || null, instagramName: igPick?.name || null,
-          adAccountId: adsPick?.id || null, adAccountName: adsPick?.name || null,
+          pageId: page === undefined ? previousSelection.pageId || null : page?.id || null,
+          pageName: page === undefined ? previousSelection.pageName || null : page?.name || null,
+          instagramId: igPick === undefined ? previousSelection.instagramId || null : igPick?.id || null,
+          instagramName: igPick === undefined ? previousSelection.instagramName || null : igPick?.name || null,
+          adAccountId: adsPick === undefined ? previousSelection.adAccountId || null : adsPick?.id || null,
+          adAccountName: adsPick === undefined ? previousSelection.adAccountName || null : adsPick?.name || null,
         };
         await store.saveProviderConnection("meta", brand, { ...connection, selection });
         const result = await syncMeta({ config, store, brand, fetchImpl }).catch(() => ({ ok: false }));

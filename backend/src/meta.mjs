@@ -168,15 +168,90 @@ export function normalizeMetaPages(body) {
     }));
 }
 
-export async function listMetaAdAccounts(config, accessToken, fetchImpl = fetch) {
-  const body = await requestJson(fetchImpl, graph(config, "/me/adaccounts", {
-    fields: "id,name,account_status,currency",
-    limit: "100",
-    access_token: accessToken,
-  }));
+const AD_ACCOUNT_FIELDS = "id,name,account_status,currency";
+
+export function normalizeMetaAdAccounts(body, authorized = false) {
   return (body?.data || [])
-    .filter((a) => typeof a?.id === "string" && /^act_\d+$/.test(a.id))
-    .map((a) => ({ id: a.id, name: a.name || a.id, currency: a.currency || null }));
+    .map((a) => {
+      const raw = String(a?.id || "");
+      const id = /^act_\d+$/.test(raw) ? raw : /^\d+$/.test(raw) ? `act_${raw}` : null;
+      return id ? { id, name: a.name || id, currency: a.currency || null, authorized } : null;
+    })
+    .filter(Boolean);
+}
+
+/**
+ * Contas de anúncios que a conta enxerga. Igual às Páginas: conta criada no
+ * portefólio do negócio pode não vir em `/me/adaccounts`, então a descoberta
+ * também lê os ativos do negócio (`owned_ad_accounts`/`client_ad_accounts`)
+ * e os IDs autorizados na tela da Meta (granular_scopes `ads_*` do
+ * debug_token), marcando esses como `authorized`. Falha numa fonte não
+ * derruba as outras; nada é conectado sozinho aqui, só listado.
+ */
+export async function listMetaAdAccounts(config, accessToken, fetchImpl = fetch) {
+  const found = new Map();
+  const add = (accounts) => {
+    for (const account of accounts) {
+      const previous = found.get(account.id);
+      if (!previous) found.set(account.id, account);
+      else if (account.authorized && !previous.authorized) found.set(account.id, { ...previous, authorized: true });
+      else if (previous.name === previous.id && account.name !== account.id) found.set(account.id, { ...account, authorized: previous.authorized });
+    }
+  };
+  const read = async (path, params) => {
+    try {
+      return await requestJson(fetchImpl, graph(config, path, { ...params, access_token: accessToken }));
+    } catch { return null; }
+  };
+
+  add(normalizeMetaAdAccounts(await read("/me/adaccounts", { fields: AD_ACCOUNT_FIELDS, limit: "100" })));
+
+  const businesses = await read("/me/businesses", { fields: "id,name", limit: "100" });
+  for (const business of businesses?.data || []) {
+    if (!/^\d+$/.test(String(business?.id || ""))) continue;
+    for (const edge of ["owned_ad_accounts", "client_ad_accounts"]) {
+      add(normalizeMetaAdAccounts(await read(`/${business.id}/${edge}`, { fields: AD_ACCOUNT_FIELDS, limit: "100" })));
+    }
+  }
+
+  if (config.meta.appId && config.meta.appSecret) {
+    try {
+      const debug = await requestJson(fetchImpl, graph(config, "/debug_token", {
+        input_token: accessToken,
+        access_token: `${config.meta.appId}|${config.meta.appSecret}`,
+      }));
+      const targetIds = new Set();
+      for (const scope of debug?.data?.granular_scopes || []) {
+        if (!/^ads_/.test(String(scope?.scope || ""))) continue;
+        for (const id of scope?.target_ids || []) {
+          const raw = String(id);
+          const normalized = /^act_\d+$/.test(raw) ? raw : /^\d+$/.test(raw) ? `act_${raw}` : null;
+          if (normalized) targetIds.add(normalized);
+        }
+      }
+      for (const id of targetIds) {
+        const known = found.get(id);
+        if (known) { found.set(id, { ...known, authorized: true }); continue; }
+        const account = await read(`/${id}`, { fields: AD_ACCOUNT_FIELDS });
+        if (account?.id) add(normalizeMetaAdAccounts({ data: [account] }, true));
+        else add([{ id, name: id, currency: null, authorized: true }]);
+      }
+    } catch { /* sem debug_token: valem as fontes acima */ }
+  }
+
+  return [...found.values()];
+}
+
+/**
+ * Escolha automática só quando não há ambiguidade: uma única conta
+ * autorizada na tela da Meta, ou uma única conta enxergada no total.
+ * Com várias autorizadas, quem escolhe é a pessoa, no seletor.
+ */
+export function pickAutoAdAccount(accounts) {
+  const authorized = (accounts || []).filter((a) => a.authorized);
+  if (authorized.length === 1) return authorized[0];
+  if (authorized.length === 0 && accounts?.length === 1) return accounts[0];
+  return null;
 }
 
 const num = (v) => {
@@ -251,7 +326,9 @@ export async function fetchMetaAdsMetrics(config, accessToken, adAccountId, fetc
 
 export function normalizeMetaAdsMetrics(body) {
   const row = body?.data?.[0];
-  if (!row) return { spend: null, clicks: null, impressions: null, conversions: null };
+  // Insights respondeu com sucesso e sem linha: nenhuma entrega no período,
+  // zero real da conta escolhida, não ausência de dado.
+  if (!row) return { spend: 0, clicks: 0, impressions: 0, conversions: 0 };
   const conversions = Array.isArray(row.actions)
     ? row.actions
         .filter((a) => /purchase|lead|complete_registration/.test(String(a?.action_type || "")))

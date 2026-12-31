@@ -133,9 +133,18 @@ export function MetaConnect({
           credentials: "include",
         });
         const data = await res.json().catch(() => ({}));
-        if (res.ok) setOptions(data.options?.[OPTION_KEY[service]] || []);
+        if (!res.ok) throw new Error("options");
+        setOptions(data.options?.[OPTION_KEY[service]] || []);
+        // Conta única autorizada pode ter sido selecionada no servidor:
+        // reflete na tela sem pedir reconectar.
+        if (data.selection) {
+          setStatus((prev) => (prev ? { ...prev, selection: data.selection } : prev));
+          if (data.snapshot) setSnapshot(parseMetaSnapshot(data.snapshot));
+        }
       } catch {
-        setOptions(null);
+        // Seletor continua visível com o erro, nunca some em silêncio.
+        setOptions([]);
+        setError("Não consegui listar as contas agora. Toque em Reconectar ou tente de novo.");
       }
     }
   }, [brandId, canConnect, service]);
@@ -180,12 +189,9 @@ export function MetaConnect({
     setBusy("select");
     setError("");
     try {
-      const selection = { ...status.selection };
+      // Só o campo deste serviço: os outros mantêm a escolha atual.
       const { res, data } = await post(META_API_PATHS.select, {
         brand: brandId,
-        pageId: selection.pageId || null,
-        instagramId: selection.instagramId || null,
-        adAccountId: selection.adAccountId || null,
         [SELECT_FIELD[service]]: id || null,
       });
       if (!res.ok) throw new Error("select_failed");
@@ -299,24 +305,24 @@ export function MetaConnect({
               ? `Conta da Meta ligada à ${brandName}${status?.accountName ? `: ${status.accountName}` : ""}.`
               : `Um toque abre a Meta para autorizar a ${brandName}. Sem senha no Sinal.`}
           </p>
-          {connected && canConnect && options !== null && (
+          {connected && canConnect && (
             <label className="mt-3 block text-sm">
               <span className="mb-1 block text-muted-foreground">Conta da {brandName}</span>
               <select
                 className="min-h-11 w-full rounded-md border bg-background px-3 text-sm"
                 value={selectedId || ""}
-                disabled={busy !== null}
+                disabled={busy !== null || options === null}
                 onChange={(e) => void select(e.target.value)}
                 aria-label={`Escolher conta do ${name} para a ${brandName}`}
               >
-                <option value="">Escolher…</option>
-                {options.map((o) => (
+                <option value="">{options === null ? "Carregando contas…" : "Escolher…"}</option>
+                {(options || []).map((o) => (
                   <option key={o.id} value={o.id}>
                     {o.name}
                   </option>
                 ))}
               </select>
-              {options.length === 0 && (
+              {options !== null && options.length === 0 && (
                 <span className="mt-1 block text-xs text-muted-foreground">
                   Nenhuma conta encontrada neste login da Meta.
                 </span>

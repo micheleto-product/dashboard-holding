@@ -80,8 +80,9 @@ test("URL oficial da Meta e normalização sem zero inventado", () => {
   assert.equal(businessUrl.searchParams.get("override_default_response_type"), "true");
   assert.equal(businessUrl.searchParams.get("response_type"), "code");
   assert.equal(businessUrl.searchParams.get("scope"), null);
+  // Insights vazio com sucesso = nenhuma entrega no período, zero real.
   assert.deepEqual(normalizeMetaAdsMetrics({ data: [] }), {
-    spend: null, clicks: null, impressions: null, conversions: null,
+    spend: 0, clicks: 0, impressions: 0, conversions: 0,
   });
   assert.equal(normalizeMetaPages({ data: [{ id: "x" }] }).length, 0);
 });
@@ -177,4 +178,51 @@ test("Página de portefólio aparece mesmo com /me/accounts vazio", async () => 
   assert.equal(pages[0].name, "Micheleto Growth");
   assert.equal(pages[0].instagram.name, "@micheleto.growth");
   assert.ok(!JSON.stringify(pages).includes("token-do-usuario"));
+});
+
+test("conta de anúncios de portefólio, única autorizada, entra sozinha", async () => {
+  const config = makeConfig();
+  // Caso Micheleto Growth: /me/adaccounts sem a conta renomeada, conta só no
+  // portefólio e autorizada na tela da Meta (granular_scopes ads_read).
+  const fetchImpl = async (url) => {
+    const u = String(url);
+    if (u.includes("/oauth/access_token") && u.includes("fb_exchange_token")) return json({ access_token: "long-token-ads" });
+    if (u.includes("/oauth/access_token")) return json({ access_token: "short-token-ads" });
+    if (u.includes("/me/adaccounts")) return json({ data: [{ id: "act_111", name: "Outra conta", currency: "BRL" }] });
+    if (u.includes("/me/accounts")) return json({ data: [] });
+    if (u.includes("/me/businesses")) return json({ data: [{ id: "777", name: "Micheleto Company" }] });
+    if (u.includes("/777/owned_ad_accounts")) {
+      return json({ data: [{ id: "783279457750826", name: "Micheleto Growth", currency: "BRL" }] });
+    }
+    if (u.includes("/777/client_ad_accounts") || u.includes("/777/owned_pages") || u.includes("/777/client_pages")) return json({ data: [] });
+    if (u.includes("/debug_token")) {
+      return json({ data: { granular_scopes: [{ scope: "ads_read", target_ids: ["783279457750826"] }] } });
+    }
+    if (u.includes("/act_783279457750826/insights")) return json({ data: [] });
+    if (u.includes("/me?")) return json({ id: "999", name: "Guilherme Micheleto" });
+    throw new Error(`fetch inesperado: ${u}`);
+  };
+  await withServer(config, fetchImpl, async (base) => {
+    const start = await (await fetch(`${base}/auth/meta/start`, {
+      method: "POST", headers: adminHeaders, body: JSON.stringify({ brand: "micheleto-growth" }),
+    })).json();
+    const state = new URL(start.authorizeUrl).searchParams.get("state");
+    const callback = await fetch(`${base}/auth/meta/callback?code=abc&state=${encodeURIComponent(state)}`, { redirect: "manual" });
+    assert.equal(callback.status, 302);
+
+    // Sem clicar em nada: só a autorizada foi selecionada, outra conta fora.
+    const status = await (await fetch(`${base}/api/meta/status?brand=micheleto-growth`, { headers: adminHeaders })).json();
+    assert.equal(status.meta.selection.adAccountId, "act_783279457750826");
+    assert.equal(status.meta.selection.adAccountName, "Micheleto Growth");
+
+    const options = await (await fetch(`${base}/api/meta/options?brand=micheleto-growth`, { headers: adminHeaders })).json();
+    const growth = options.options.metaAds.find((a) => a.name === "Micheleto Growth");
+    assert.equal(growth.authorized, true);
+    assert.equal(options.selection.adAccountId, "act_783279457750826");
+
+    const metrics = await (await fetch(`${base}/api/metrics/meta?brand=micheleto-growth`, { headers: adminHeaders })).json();
+    assert.equal(metrics.snapshot.metrics.metaAds.spend, 0);
+    assert.equal(metrics.snapshot.source, "API oficial da Meta");
+    assert.ok(metrics.snapshot.fetchedAt);
+  });
 });
