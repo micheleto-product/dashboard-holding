@@ -40,6 +40,7 @@ function fakeMeta() {
     if (u.includes("/me/accounts")) {
       return json({ data: [{ id: "111", name: "Sinal Página", instagram_business_account: { id: "222", username: "sinal.app" } }] });
     }
+    if (u.includes("/me/businesses") || u.includes("/debug_token")) return json({ data: [] });
     if (u.includes("/me/adaccounts")) return json({ data: [{ id: "act_333", name: "Sinal Ads", currency: "BRL" }] });
     if (u.includes("/me?")) return json({ id: "999", name: "Dono", email: "dono@exemplo.com" });
     if (u.includes("/111?") && u.includes("access_token=long-token-789") && u.includes("fields=access_token")) {
@@ -151,4 +152,29 @@ test("fluxo completo: conectar, escolher contas, dado real e desconectar zerando
     assert.equal(after.connected, false);
     assert.equal(after.snapshot, null);
   });
+});
+
+test("Página de portefólio aparece mesmo com /me/accounts vazio", async () => {
+  const { listMetaPages } = await import("../src/meta.mjs");
+  const config = makeConfig();
+  // Caso Micheleto Growth: /me/accounts vazio (sem papel direto), Página só
+  // no portefólio; debug_token traz o ID autorizado na tela da Meta.
+  const fetchImpl = async (url) => {
+    const u = String(url);
+    if (u.includes("/me/accounts")) return json({ data: [] });
+    if (u.includes("/me/businesses")) return json({ data: [{ id: "777", name: "Micheleto Company" }] });
+    if (u.includes("/777/owned_pages")) {
+      return json({ data: [{ id: "888", name: "Micheleto Growth", instagram_business_account: { id: "999", username: "micheleto.growth" } }] });
+    }
+    if (u.includes("/777/client_pages")) return json({ error: { type: "OAuthException", code: 200, message: "sem permissão" } }, 400);
+    if (u.includes("/debug_token")) {
+      return json({ data: { granular_scopes: [{ scope: "pages_show_list", target_ids: ["888"] }] } });
+    }
+    throw new Error(`fetch inesperado: ${u}`);
+  };
+  const pages = await listMetaPages(config, "token-do-usuario", fetchImpl);
+  assert.equal(pages.length, 1);
+  assert.equal(pages[0].name, "Micheleto Growth");
+  assert.equal(pages[0].instagram.name, "@micheleto.growth");
+  assert.ok(!JSON.stringify(pages).includes("token-do-usuario"));
 });

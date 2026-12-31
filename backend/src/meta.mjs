@@ -91,14 +91,64 @@ export async function fetchMetaUser(config, accessToken, fetchImpl = fetch) {
   }));
 }
 
-/** Páginas que a conta enxerga, com o Instagram ligado a cada uma. Sem token na saída. */
+const PAGE_FIELDS = "id,name,instagram_business_account{id,username}";
+
+/**
+ * Páginas que a conta enxerga, com o Instagram ligado a cada uma. Sem token
+ * na saída. `/me/accounts` só lista Páginas com papel direto no perfil:
+ * Página administrada pelo portefólio do negócio (Business Suite, o caso da
+ * Micheleto Growth) volta como lista vazia com HTTP 200. Por isso a
+ * descoberta também lê os ativos do negócio (`/me/businesses` ->
+ * `owned_pages`/`client_pages`, quando a permissão alcança) e os IDs que a
+ * pessoa autorizou na tela da Meta (granular_scopes do debug_token),
+ * consultando cada Página direto pelo ID. Falha numa fonte não derruba as
+ * outras; nada é conectado automaticamente, só listado para escolha.
+ */
 export async function listMetaPages(config, accessToken, fetchImpl = fetch) {
-  const body = await requestJson(fetchImpl, graph(config, "/me/accounts", {
-    fields: "id,name,instagram_business_account{id,username}",
-    limit: "100",
-    access_token: accessToken,
-  }));
-  return normalizeMetaPages(body);
+  const found = new Map();
+  const add = (pages) => {
+    for (const page of pages) {
+      const previous = found.get(page.id);
+      if (!previous || (!previous.instagram && page.instagram)) found.set(page.id, page);
+    }
+  };
+  const read = async (path, params) => {
+    try {
+      return await requestJson(fetchImpl, graph(config, path, { ...params, access_token: accessToken }));
+    } catch { return null; }
+  };
+
+  add(normalizeMetaPages(await read("/me/accounts", { fields: PAGE_FIELDS, limit: "100" })));
+
+  const businesses = await read("/me/businesses", { fields: "id,name", limit: "100" });
+  for (const business of businesses?.data || []) {
+    if (!/^\d+$/.test(String(business?.id || ""))) continue;
+    for (const edge of ["owned_pages", "client_pages"]) {
+      add(normalizeMetaPages(await read(`/${business.id}/${edge}`, { fields: PAGE_FIELDS, limit: "100" })));
+    }
+  }
+
+  if (config.meta.appId && config.meta.appSecret) {
+    try {
+      const debug = await requestJson(fetchImpl, graph(config, "/debug_token", {
+        input_token: accessToken,
+        access_token: `${config.meta.appId}|${config.meta.appSecret}`,
+      }));
+      const targetIds = new Set();
+      for (const scope of debug?.data?.granular_scopes || []) {
+        if (!/^(pages_|instagram_)/.test(String(scope?.scope || ""))) continue;
+        for (const id of scope?.target_ids || []) {
+          if (/^\d+$/.test(String(id)) && !found.has(String(id))) targetIds.add(String(id));
+        }
+      }
+      for (const id of targetIds) {
+        const page = await read(`/${id}`, { fields: PAGE_FIELDS });
+        if (page?.id) add(normalizeMetaPages({ data: [page] }));
+      }
+    } catch { /* sem debug_token: valem as fontes acima */ }
+  }
+
+  return [...found.values()];
 }
 
 export function normalizeMetaPages(body) {
@@ -134,14 +184,21 @@ const num = (v) => {
   return typeof n === "number" && Number.isFinite(n) ? n : null;
 };
 
-/** Token da página buscado na hora; nunca guardado nem exposto. */
+/**
+ * Token da página buscado na hora; nunca guardado nem exposto. Página de
+ * portefólio pode não entregar token de página ao token do usuário: nesse
+ * caso a leitura usa o próprio token do usuário, que a Meta aceita para os
+ * campos somente leitura autorizados.
+ */
 async function pageAccessToken(config, accessToken, pageId, fetchImpl) {
-  const body = await requestJson(fetchImpl, graph(config, `/${encodeURIComponent(pageId)}`, {
-    fields: "access_token",
-    access_token: accessToken,
-  }));
-  if (!body?.access_token) throw new Error("meta_page_token_missing");
-  return body.access_token;
+  try {
+    const body = await requestJson(fetchImpl, graph(config, `/${encodeURIComponent(pageId)}`, {
+      fields: "access_token",
+      access_token: accessToken,
+    }));
+    if (body?.access_token) return body.access_token;
+  } catch { /* cai para o token do usuário abaixo */ }
+  return accessToken;
 }
 
 /** Facebook: seguidores e fãs da página escolhida. */

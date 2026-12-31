@@ -296,7 +296,7 @@ export function MetaConnect({
         <div id={panelId} className="border-t px-3 py-3">
           <p className="text-sm text-muted-foreground">
             {connected
-              ? `Conta da Meta ligada à ${brandName}${status?.accountName ? `: ${status.accountEmail}` : ""}.`
+              ? `Conta da Meta ligada à ${brandName}${status?.accountName ? `: ${status.accountName}` : ""}.`
               : `Um toque abre a Meta para autorizar a ${brandName}. Sem senha no Sinal.`}
           </p>
           {connected && canConnect && options !== null && (

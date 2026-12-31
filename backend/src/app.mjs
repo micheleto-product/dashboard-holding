@@ -1201,7 +1201,7 @@ export function createHandler({ config, store, fetchImpl = fetch }) {
         const connection = await store.loadProviderConnection("meta", brand);
         if (!connection?.accessToken) return fail(req, res, 409, "not_connected");
         const errors = {};
-        const read = async (name, fn) => { try { return await fn(); } catch (err) { errors[name] = err.status ? `http_${err.status}` : "network_error"; return []; } };
+        const read = async (name, fn) => { try { return await fn(); } catch (err) { errors[name] = err.status ? `http_${err.status}` : "network_error"; log("warn", "meta options leitura falhou", { brand, name, detail: String(err.message || "").slice(0, 200) }); return []; } };
         const [pages, adAccounts] = await Promise.all([
           read("pages", () => listMetaPages(config, connection.accessToken, fetchImpl)),
           read("adAccounts", () => listMetaAdAccounts(config, connection.accessToken, fetchImpl)),
