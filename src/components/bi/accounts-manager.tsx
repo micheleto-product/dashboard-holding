@@ -252,6 +252,58 @@ function BackupPanel() {
   );
 }
 
+const AUDIT_LABELS: Record<string, string> = {
+  login: "Entrou no Sinal",
+  "password-changed": "Trocou a própria senha",
+  "mfa-enabled": "Ativou a verificação em duas etapas",
+  "mfa-disabled": "Desativou a verificação em duas etapas",
+  "sessions-revoked": "Encerrou sessões em outros aparelhos",
+  "data-exported": "Baixou os próprios dados (LGPD)",
+  "backup-exported": "Baixou o backup da holding",
+  "account-created": "Criou uma conta",
+  "account-updated": "Atualizou uma conta",
+  "account-deactivated": "Desativou uma conta",
+  "account-deleted": "Excluiu a própria conta",
+  "holding-created": "Criou a holding",
+  "provider-disconnected": "Desconectou uma plataforma",
+};
+
+function AuditPanel() {
+  const { user } = useAuth();
+  const [entries, setEntries] = useState<Array<{ at: string; action: string; actor: string | null; target: string | null; ip: string | null }> | null>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    if (!SINAL_API_URL) return;
+    fetch(`${SINAL_API_URL}/audit`, { credentials: "include" })
+      .then(async (r) => { const d = await r.json().catch(() => ({})); if (r.ok) setEntries(d.entries ?? []); else setFailed(true); })
+      .catch(() => setFailed(true));
+  }, []);
+  if (!user || user.mode !== "api" || !SINAL_API_URL || !canManageAccounts(user)) return null;
+  return (
+    <Panel title="Trilha de auditoria de segurança" subtitle="Quem fez o quê nas ações sensíveis da holding. Só administrador e coadministrador veem. Sem senha, código ou token.">
+      <div className="grid gap-3 text-sm">
+        {entries === null && !failed && <p>Carregando a trilha...</p>}
+        {failed && <p role="status" className="rounded-lg bg-primary/10 p-3">Não foi possível carregar a trilha agora. Tente recarregar a página.</p>}
+        {entries !== null && entries.length === 0 && <p>Nenhuma ação sensível registrada ainda. Entradas, trocas de senha, backup e mudanças de conta aparecem aqui.</p>}
+        {entries !== null && entries.length > 0 && (
+          <ul className="grid gap-2">
+            {entries.slice(0, 30).map((e, i) => (
+              <li key={`${e.at}-${i}`} className="rounded-lg border bg-card p-3">
+                <strong>{AUDIT_LABELS[e.action] ?? e.action}</strong>
+                {e.actor ? ` · ${e.actor}` : ""}
+                {e.target ? ` · ${e.target}` : ""}
+                <span className="block text-xs text-muted-foreground">
+                  {new Date(e.at).toLocaleString("pt-BR")}{e.ip ? ` · rede ${e.ip}` : ""}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </Panel>
+  );
+}
+
 export function AccountsManager() {
   const { user } = useAuth();
   const [localAccounts, setLocalAccounts] = useState<CorporateUser[]>([]);
@@ -460,6 +512,7 @@ export function AccountsManager() {
       <SessionsPanel />
       <MfaPanel />
       <BackupPanel />
+      <AuditPanel />
       {user.mode === "api" && !apiAccounts && (
         <p role="status" className="rounded-lg border bg-card p-4 text-sm">
           {apiError

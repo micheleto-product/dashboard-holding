@@ -57,6 +57,7 @@ import {
 import { freshTikTokConnection, syncTikTok } from "./tiktok-sync.mjs";
 import { createBackup } from "./backup.mjs";
 import { validateExperiments } from "./experiments.mjs";
+import { securityAuditEntry } from "./audit.mjs";
 import { applyCrmEvent, crmSnapshot, generateCrmSecret, parseCrmEvent, verifyCrmWebhook } from "./crm.mjs";
 import {
   auditEntry,
@@ -86,7 +87,7 @@ export function canonicalPath(path) {
   if (path === "/api/health") return "/health";
   if (path.startsWith("/api/auth/")) return path.slice(4);
   if (path.startsWith("/api/cron/")) return path.slice(4);
-  for (const alias of ["/accounts", "/status", "/metrics/", "/sync/", "/disconnect/", "/google/", "/meta/", "/tiktok/", "/crm/", "/backup/", "/experiments"]) {
+  for (const alias of ["/accounts", "/status", "/metrics/", "/sync/", "/disconnect/", "/google/", "/meta/", "/tiktok/", "/crm/", "/backup/", "/experiments", "/audit"]) {
     if (path === alias.replace(/\/$/, "") || path.startsWith(alias)) return `/api${path}`;
   }
   return path;
@@ -293,6 +294,15 @@ export function createHandler({ config, store, fetchImpl = fetch }) {
     return { kind: "session", role: canManageAccounts(user) ? "admin" : "viewer", user };
   }
 
+  // Trilha de auditoria: registra a ação sensível sem segredo e sem travar
+  // a ação se a gravação falhar (a ação já aconteceu; log avisa a falha).
+  async function recordAudit(action, { user = null, actor = null, target = null, detail = null, ip: auditIp = null } = {}) {
+    try {
+      const entry = securityAuditEntry({ action, actor: actor || user?.email || user?.id || null, target, detail, ip: auditIp });
+      if (entry && store.appendSecurityAudit) await store.appendSecurityAudit(entry);
+    } catch { log("warn", "falha ao gravar trilha de auditoria", { action }); }
+  }
+
   const handle = async (req, res) => {
     const url = new URL(req.url || "/", "http://localhost");
     const path = canonicalPath(url.pathname);
@@ -420,6 +430,7 @@ export function createHandler({ config, store, fetchImpl = fetch }) {
         await sharedGuardSuccess(body.email, ip);
         const token = createSessionToken(user, config.sessionSecret);
         log("info", "login corporativo", { user: user.id, role: user.role });
+        await recordAudit("login", { user, ip });
         return send(req, res, 200, { ok: true, user: publicUser(user) }, { "set-cookie": sessionCookie(token) });
       }
       if (req.method === "POST" && path === "/auth/logout") {
@@ -444,6 +455,7 @@ export function createHandler({ config, store, fetchImpl = fetch }) {
         if (store.mutateAccounts) await store.mutateAccounts((stored) => stored.filter((u) => u.id !== user.id && !(isOwnerEmail(user.email) && isOwnerEmail(u.email))));
         else if (store.saveAccounts) await store.saveAccounts((store.loadAccounts ? await store.loadAccounts() : []).filter((u) => u.id !== user.id && !(isOwnerEmail(user.email) && isOwnerEmail(u.email))));
         log("warn", "conta excluida pelo proprio usuario", { user: user.id });
+        await recordAudit("account-deleted", { user, ip });
         return send(req, res, 200, { ok: true, deleted: true }, { "set-cookie": clearSessionCookie });
       }
 
@@ -477,6 +489,7 @@ export function createHandler({ config, store, fetchImpl = fetch }) {
         await saveStoredAccount(next);
         await sharedGuardSuccess(user.email, ip);
         log("info", "senha trocada pelo proprio usuario", { user: user.id });
+        await recordAudit("password-changed", { user, ip });
         return send(req, res, 200, { ok: true, user: publicUser(next) }, { "set-cookie": sessionCookie(createSessionToken(next, config.sessionSecret)) });
       }
 
@@ -500,6 +513,7 @@ export function createHandler({ config, store, fetchImpl = fetch }) {
         }
         await sharedGuardSuccess(user.email, ip);
         log("info", "exportacao dos proprios dados", { user: user.id });
+        await recordAudit("data-exported", { user, ip });
         return send(req, res, 200, {
           ok: true,
           export: {
@@ -538,6 +552,7 @@ export function createHandler({ config, store, fetchImpl = fetch }) {
         await saveStoredAccount(next);
         await sharedGuardSuccess(user.email, ip);
         log("info", "sessoes encerradas nos outros aparelhos", { user: user.id });
+        await recordAudit("sessions-revoked", { user, ip });
         return send(req, res, 200, { ok: true, user: publicUser(next) }, { "set-cookie": sessionCookie(createSessionToken(next, config.sessionSecret)) });
       }
 
@@ -578,6 +593,7 @@ export function createHandler({ config, store, fetchImpl = fetch }) {
         delete next.mfaPendingSecretEnc;
         await saveStoredAccount(next);
         log("info", "MFA ativado", { user: user.id });
+        await recordAudit("mfa-enabled", { user, ip });
         // Sessões antigas morrem; esta sessão continua com cookie novo.
         return send(req, res, 200, { ok: true, recoveryCodes, user: publicUser(next) }, { "set-cookie": sessionCookie(createSessionToken(next, config.sessionSecret)) });
       }
@@ -592,6 +608,7 @@ export function createHandler({ config, store, fetchImpl = fetch }) {
         delete next.mfaSecretEnc; delete next.mfaPendingSecretEnc; delete next.mfaRecoveryHashes; delete next.mfaLastUsedStep;
         await saveStoredAccount(next);
         log("warn", "MFA desativado", { user: user.id });
+        await recordAudit("mfa-disabled", { user, ip });
         return send(req, res, 200, { ok: true, user: publicUser(next) }, { "set-cookie": sessionCookie(createSessionToken(next, config.sessionSecret)) });
       }
 
@@ -624,6 +641,7 @@ export function createHandler({ config, store, fetchImpl = fetch }) {
         const account = await saveStoredAccount(buildCorporateAccount(input, { holdingName: body.holdingName }));
         const token = createSessionToken(account, config.sessionSecret);
         log("info", "holding criada com administrador", { holding: account.holdingId, user: account.id });
+        await recordAudit("holding-created", { user: account, target: account.holdingName || account.holdingId, ip });
         return send(req, res, 201, { ok: true, user: publicUser(account) }, { "set-cookie": sessionCookie(token) });
       }
       // Backup criptografado: só admin/co-admin ou chave admin. O arquivo
@@ -658,6 +676,7 @@ export function createHandler({ config, store, fetchImpl = fetch }) {
           const backup = await createBackup(store);
           if (store.saveBackupMeta) await store.saveBackupMeta({ lastExportAt: backup.createdAt, lastExportBy: user.id }).catch(() => {});
           log("info", "backup exportado pelo admin", { createdAt: backup.createdAt, by: user.id });
+          await recordAudit("backup-exported", { user, ip });
           return send(req, res, 200, backup, {
             "content-disposition": `attachment; filename="sinal-backup-${backup.createdAt.slice(0, 10)}.json"`,
           });
@@ -673,6 +692,7 @@ export function createHandler({ config, store, fetchImpl = fetch }) {
           const backup = await createBackup(store);
           if (store.saveBackupMeta) await store.saveBackupMeta({ lastExportAt: backup.createdAt, lastExportBy: "api" }).catch(() => {});
           log("info", "backup exportado pela chave admin", { createdAt: backup.createdAt });
+          await recordAudit("backup-exported", { actor: "chave admin", ip });
           return send(req, res, 200, backup, {
             "content-disposition": `attachment; filename="sinal-backup-${backup.createdAt.slice(0, 10)}.json"`,
           });
@@ -684,6 +704,14 @@ export function createHandler({ config, store, fetchImpl = fetch }) {
       // Experimentos e decisões: registro permanente no servidor (KV em
       // produção), não mais só neste aparelho. Leitura para quem usa
       // relatórios; gravação só admin/co-admin (canEditData da tela).
+      // Trilha de auditoria de segurança: leitura só admin/co-admin (ou
+      // chave admin), últimas 100 ações, IP mascarado, sem segredo.
+      if (req.method === "GET" && path === "/api/audit") {
+        if (!(await requireActor(req, res, { adminOnly: true }))) return;
+        const entries = store.loadSecurityAudit ? await store.loadSecurityAudit(100).catch(() => []) : [];
+        return send(req, res, 200, { ok: true, entries: [...entries].reverse(), source: "servidor" });
+      }
+
       if (req.method === "GET" && path === "/api/experiments") {
         const actor = await requireActor(req, res);
         if (!actor) return;
@@ -720,6 +748,7 @@ export function createHandler({ config, store, fetchImpl = fetch }) {
         if (invalid) return fail(req, res, invalid === "forbidden_access_level" ? 403 : 400, invalid);
         const account = await saveStoredAccount(buildCorporateAccount(body, { actor }));
         log("info", "conta corporativa criada", { holding: actor.holdingId, user: account.id, accessLevel: account.accessLevel, by: actor.id });
+        await recordAudit("account-created", { user: actor, target: account.email, detail: account.accessLevel, ip });
         return send(req, res, 201, { ok: true, account: publicUser(account) });
       }
       const accountMatch = path.match(/^\/api\/accounts\/([^/]+)$/);
@@ -743,6 +772,7 @@ export function createHandler({ config, store, fetchImpl = fetch }) {
         if (!adminsLeft) return fail(req, res, 400, "last_admin_required");
         await saveStoredAccount({ ...target, ...next, passwordHash: target.passwordHash });
         log("info", "conta corporativa atualizada", { holding: actor.holdingId, user: next.id, by: actor.id });
+        await recordAudit(next.active === false ? "account-deactivated" : "account-updated", { user: actor, target: next.email, detail: next.accessLevel, ip });
         return send(req, res, 200, { ok: true, account: publicUser(next) });
       }
 
@@ -836,7 +866,8 @@ export function createHandler({ config, store, fetchImpl = fetch }) {
       }
 
       if (req.method === "POST" && path === "/api/disconnect/linkedin") {
-        if (!(await requireActor(req, res, { adminOnly: true, brand: LINKEDIN_BRAND, channel: "linkedin" }))) return;
+        const actor = await requireActor(req, res, { adminOnly: true, brand: LINKEDIN_BRAND, channel: "linkedin" });
+        if (!actor) return;
         await readBody(req).catch(() => ({}));
         const connection = await store.loadConnection();
         let revoked = false;
@@ -849,6 +880,7 @@ export function createHandler({ config, store, fetchImpl = fetch }) {
         // não são tocadas.
         const snapshotsRemoved = await store.clearSnapshots(LINKEDIN_BRAND);
         log("info", "linkedin desconectado e zerado pelo admin", { revoked: String(revoked), snapshotsRemoved });
+        await recordAudit("provider-disconnected", { user: actor.user, actor: actor.user ? null : "chave admin", target: "linkedin:micheleto-growth", ip });
         return send(req, res, 200, { ok: true, connected: false, revoked, snapshotsRemoved, snapshot: null });
       }
 
@@ -1071,7 +1103,8 @@ export function createHandler({ config, store, fetchImpl = fetch }) {
         const body = await readBody(req).catch(() => null);
         const brand = googleBrand(body?.brand);
         if (!brand) return fail(req, res, 400, "unknown_brand");
-        if (!(await requireActor(req, res, { adminOnly: true, brand }))) return;
+        const actor = await requireActor(req, res, { adminOnly: true, brand });
+        if (!actor) return;
         const connection = await store.loadProviderConnection("google", brand);
         let revoked = false;
         if (connection?.refreshToken || connection?.accessToken) {
@@ -1080,6 +1113,7 @@ export function createHandler({ config, store, fetchImpl = fetch }) {
         await store.clearProviderConnection("google", brand);
         const snapshotsRemoved = await store.clearSnapshots(`google:${brand}`);
         log("info", "google desconectado e zerado pelo admin", { brand, revoked: String(revoked), snapshotsRemoved });
+        await recordAudit("provider-disconnected", { user: actor.user, actor: actor.user ? null : "chave admin", target: "google:" + brand, ip });
         return send(req, res, 200, { ok: true, connected: false, revoked, snapshotsRemoved, snapshot: null });
       }
 
@@ -1233,7 +1267,8 @@ export function createHandler({ config, store, fetchImpl = fetch }) {
         const body = await readBody(req).catch(() => null);
         const brand = googleBrand(body?.brand);
         if (!brand) return fail(req, res, 400, "unknown_brand");
-        if (!(await requireActor(req, res, { adminOnly: true, brand }))) return;
+        const actor = await requireActor(req, res, { adminOnly: true, brand });
+        if (!actor) return;
         const connection = await store.loadProviderConnection("meta", brand);
         let revoked = false;
         if (connection?.accessToken) {
@@ -1242,6 +1277,7 @@ export function createHandler({ config, store, fetchImpl = fetch }) {
         await store.clearProviderConnection("meta", brand);
         const snapshotsRemoved = await store.clearSnapshots(`meta:${brand}`);
         log("info", "meta desconectado e zerado pelo admin", { brand, revoked: String(revoked), snapshotsRemoved });
+        await recordAudit("provider-disconnected", { user: actor.user, actor: actor.user ? null : "chave admin", target: "meta:" + brand, ip });
         return send(req, res, 200, { ok: true, connected: false, revoked, snapshotsRemoved, snapshot: null });
       }
 
@@ -1351,7 +1387,8 @@ export function createHandler({ config, store, fetchImpl = fetch }) {
         const body = await readBody(req).catch(() => null);
         const brand = googleBrand(body?.brand);
         if (!brand) return fail(req, res, 400, "unknown_brand");
-        if (!(await requireActor(req, res, { adminOnly: true, brand }))) return;
+        const actor = await requireActor(req, res, { adminOnly: true, brand });
+        if (!actor) return;
         // Renova antes de revogar quando o access token já venceu (24h),
         // para a revogação valer no TikTok e não só aqui.
         const connection = await freshTikTokConnection({ config, store, brand, fetchImpl })
@@ -1363,6 +1400,7 @@ export function createHandler({ config, store, fetchImpl = fetch }) {
         await store.clearProviderConnection("tiktok", brand);
         const snapshotsRemoved = await store.clearSnapshots(`tiktok:${brand}`);
         log("info", "tiktok desconectado e zerado pelo admin", { brand, revoked: String(revoked), snapshotsRemoved });
+        await recordAudit("provider-disconnected", { user: actor.user, actor: actor.user ? null : "chave admin", target: "tiktok:" + brand, ip });
         return send(req, res, 200, { ok: true, connected: false, revoked, snapshotsRemoved, snapshot: null });
       }
 
@@ -1428,10 +1466,12 @@ export function createHandler({ config, store, fetchImpl = fetch }) {
         const body = await readBody(req).catch(() => null);
         const brand = googleBrand(body?.brand);
         if (!brand) return fail(req, res, 400, "unknown_brand");
-        if (!(await requireActor(req, res, { adminOnly: true, brand }))) return;
+        const actor = await requireActor(req, res, { adminOnly: true, brand });
+        if (!actor) return;
         await store.clearProviderConnection("crm", brand);
         const snapshotsRemoved = await store.clearSnapshots(`crm:${brand}`);
         log("info", "crm desconectado e zerado pelo admin", { brand, snapshotsRemoved });
+        await recordAudit("provider-disconnected", { user: actor.user, actor: actor.user ? null : "chave admin", target: "crm:" + brand, ip });
         return send(req, res, 200, { ok: true, connected: false, snapshotsRemoved, snapshot: null });
       }
 

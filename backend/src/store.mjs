@@ -3,6 +3,7 @@ import { mkdirSync, readFileSync, writeFileSync, renameSync, existsSync } from "
 import { join } from "node:path";
 import { validateOptIns } from "./whatsapp.mjs";
 import { validateExperiments } from "./experiments.mjs";
+import { SECURITY_AUDIT_LIMIT, validateSecurityAudit } from "./audit.mjs";
 
 /**
  * Armazenamento simples em arquivo JSON (MVP de um único servidor).
@@ -28,9 +29,9 @@ export function validateAccountsList(list, name = "accounts") {
 
 
 /** Coleções que entram no backup. login-guard fica fora: é transitório. */
-export const BACKUP_COLLECTIONS = ["accounts","connection","provider-connections","snapshots","whatsapp-opt-ins","whatsapp-audit","experiments"];
-const BACKUP_FILES = { accounts:"accounts.json", connection:"connection.json", "provider-connections":"provider-connections.json", snapshots:"snapshots.json", "whatsapp-opt-ins":"whatsapp-opt-ins.json", "whatsapp-audit":"whatsapp-audit.json", experiments:"experiments.json" };
-const BACKUP_DEFAULTS = { accounts:[], connection:null, "provider-connections":{}, snapshots:{}, "whatsapp-opt-ins":[], "whatsapp-audit":[], experiments:[] };
+export const BACKUP_COLLECTIONS = ["accounts","connection","provider-connections","snapshots","whatsapp-opt-ins","whatsapp-audit","experiments","security-audit"];
+const BACKUP_FILES = { accounts:"accounts.json", connection:"connection.json", "provider-connections":"provider-connections.json", snapshots:"snapshots.json", "whatsapp-opt-ins":"whatsapp-opt-ins.json", "whatsapp-audit":"whatsapp-audit.json", experiments:"experiments.json", "security-audit":"security-audit.json" };
+const BACKUP_DEFAULTS = { accounts:[], connection:null, "provider-connections":{}, snapshots:{}, "whatsapp-opt-ins":[], "whatsapp-audit":[], experiments:[], "security-audit":[] };
 
 /** Chave de conexão por provedor e empresa: isolamento entre empresas. */
 export function providerKey(provider, brand) {
@@ -173,6 +174,20 @@ export class Store {
     return entry;
   }
 
+  /** Trilha de auditoria de segurança: últimas 500 ações sensíveis. */
+  async appendSecurityAudit(entry) {
+    let all = [];
+    try { all = this.#readJson("security-audit.json", []); } catch { all = []; }
+    const next = [...validateSecurityAudit(all), entry].slice(-SECURITY_AUDIT_LIMIT);
+    this.#writeJson("security-audit.json", next);
+    return entry;
+  }
+  async loadSecurityAudit(limit = 100) {
+    let all = [];
+    try { all = this.#readJson("security-audit.json", []); } catch { return []; }
+    return validateSecurityAudit(all).slice(-Math.min(Math.max(limit, 1), SECURITY_AUDIT_LIMIT));
+  }
+
   async appendSnapshot(brand, snapshot) {
     let all = {};
     try { all = this.#readJson("snapshots.json", {}); } catch { all = {}; }
@@ -283,7 +298,7 @@ export class Store {
   }
   async importCollections(collections) {
     for (const name of BACKUP_COLLECTIONS) {
-      if (!(name in collections)) { if (name === "experiments") { collections[name] = []; } else throw new Error(`backup_missing:${name}`); }
+      if (!(name in collections)) { if (name === "experiments" || name === "security-audit") { collections[name] = []; } else throw new Error(`backup_missing:${name}`); }
       this.#writeJson(BACKUP_FILES[name], collections[name]);
     }
     return BACKUP_COLLECTIONS.length;
@@ -388,6 +403,15 @@ export class KvStore extends Store {
     await this.#mutate("whatsapp-audit", [], (all) => [...(Array.isArray(all) ? all : []), entry].slice(-500), { corruptAsFallback: true });
     return entry;
   }
+  async appendSecurityAudit(entry) {
+    await this.#mutate("security-audit", [], (all) => [...validateSecurityAudit(all), entry].slice(-SECURITY_AUDIT_LIMIT), { corruptAsFallback: true });
+    return entry;
+  }
+  async loadSecurityAudit(limit = 100) {
+    let all = [];
+    try { all = await this.#get("security-audit", []); } catch { return []; }
+    return validateSecurityAudit(all).slice(-Math.min(Math.max(limit, 1), SECURITY_AUDIT_LIMIT));
+  }
   async appendSnapshot(brand, snapshot) {
     await this.#mutate("snapshots", {}, (all) => {
       const base = all && typeof all === "object" && !Array.isArray(all) ? all : {};
@@ -458,7 +482,7 @@ export class KvStore extends Store {
   }
   async importCollections(collections) {
     for (const name of BACKUP_COLLECTIONS) {
-      if (!(name in collections)) { if (name === "experiments") { collections[name] = []; } else throw new Error(`backup_missing:${name}`); }
+      if (!(name in collections)) { if (name === "experiments" || name === "security-audit") { collections[name] = []; } else throw new Error(`backup_missing:${name}`); }
       await this.#set(name, collections[name]);
     }
     return BACKUP_COLLECTIONS.length;

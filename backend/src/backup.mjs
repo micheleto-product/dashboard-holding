@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { BACKUP_COLLECTIONS, validateAccountsList } from "./store.mjs";
 import { validateOptIns } from "./whatsapp.mjs";
+import { validateSecurityAudit } from "./audit.mjs";
 
 /**
  * Backup criptografado do Sinal, sem custo e sem serviço externo.
@@ -23,7 +24,12 @@ function validateCollections(collections) {
     throw new Error("backup_invalid");
   }
   for (const name of BACKUP_COLLECTIONS) {
-    if (!(name in collections)) throw new Error(`backup_missing:${name}`);
+    // Coleções criadas depois do backup antigo entram vazias, sem recusar
+    // a restauração de um arquivo válido de versão anterior do Sinal.
+    if (!(name in collections)) {
+      if (name === "experiments" || name === "security-audit") collections[name] = [];
+      else throw new Error(`backup_missing:${name}`);
+    }
   }
   validateAccountsList(collections.accounts, "backup.accounts");
   validateOptIns(collections["whatsapp-opt-ins"]);
@@ -32,6 +38,7 @@ function validateCollections(collections) {
     if (!v || typeof v !== "object" || Array.isArray(v)) throw new Error(`backup_invalid:${name}`);
   }
   if (!Array.isArray(collections["whatsapp-audit"])) throw new Error("backup_invalid:whatsapp-audit");
+  collections["security-audit"] = validateSecurityAudit(collections["security-audit"]);
   const conn = collections.connection;
   if (conn !== null && (typeof conn !== "object" || Array.isArray(conn))) {
     throw new Error("backup_invalid:connection");
