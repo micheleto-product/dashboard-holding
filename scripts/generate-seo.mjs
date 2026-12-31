@@ -240,6 +240,58 @@ const articles = [
     ],
     related: ["relatorio-de-growth-para-decidir-verba", "taxa-de-conversao-do-funil", "cobertura-de-dados-de-marketing"],
   },
+  {
+    slug: "payback-do-cac-em-quantos-meses",
+    title: "Payback do CAC: em quantos meses o cliente se paga",
+    description:
+      "Payback do CAC é o tempo para o cliente devolver o custo de aquisição. Como calcular com margem, por que o prazo importa tanto quanto o valor e o erro de usar receita bruta.",
+    keyword: "payback CAC tempo de retorno aquisição",
+    date: "2026-12-31",
+    dateBr: "31/12/2026",
+    intro:
+      "Saber que o cliente vale mais do que custou não basta. Se ele devolve o investimento em três anos e o caixa aguenta três meses, a empresa quebra crescendo. Payback do CAC é a medida desse prazo.",
+    sections: [
+      ["A conta", [
+        "Payback = CAC ÷ margem mensal média por cliente. O resultado sai em meses: é o tempo até o cliente pagar o próprio custo de aquisição.",
+        "Exemplo ilustrativo: CAC de R$ 600 e margem de R$ 100 por mês por cliente dão payback de 6 meses. O exemplo serve só para mostrar a conta, não é resultado de nenhuma empresa.",
+      ]],
+      ["Margem, não receita", [
+        "Usar a mensalidade cheia na conta encurta o payback no papel e esconde o custo de entregar o serviço. O que paga a aquisição é a margem: receita menos custo direto de atender aquele cliente.",
+        "Sem margem conhecida, o payback honesto é Sem dado ou estimativa identificada com a premissa escrita. Número bonito sem premissa é chute com formato de relatório.",
+      ]],
+      ["Como usar na decisão de verba", [
+        "Canal com CAC maior, mas cliente que paga mais rápido, pode ser melhor para o caixa do que canal barato com retorno lento. Compare os canais por CAC, payback e LTV juntos, sempre no mesmo escopo de empresa, canal e período.",
+        "Defina um teto de payback que o caixa suporta antes de escalar investimento. Experimento de canal novo nasce com esse teto como critério de pausa: passou do prazo sem sinal de retorno, para e preserva caixa.",
+      ]],
+    ],
+    related: ["o-que-e-ltv-e-relacao-com-cac", "o-que-e-cac-e-como-calcular", "experimentos-de-growth-com-criterio"],
+  },
+  {
+    slug: "churn-e-retencao-de-clientes",
+    title: "Churn e retenção: crescer sem encher balde furado",
+    description:
+      "Churn é a taxa de clientes que cancelam. Como calcular, a diferença para retenção e por que adquirir cliente novo sem cuidar de quem já é cliente sai caro.",
+    keyword: "churn retenção de clientes taxa de cancelamento",
+    date: "2026-12-31",
+    dateBr: "31/12/2026",
+    intro:
+      "Toda empresa perde cliente. A pergunta é quantos, em quanto tempo e por quê. Churn mede essa perda, e ele decide se o investimento em aquisição constrói base ou só repõe quem saiu.",
+    sections: [
+      ["Como calcular o churn", [
+        "Churn do período = clientes que cancelaram no período ÷ clientes ativos no início do período. Retenção é o complemento: quem ficou.",
+        "Exemplo ilustrativo: começar o mês com 200 clientes e perder 10 dá churn de 5% no mês e retenção de 95%. Exemplo só para mostrar a conta, não é resultado de nenhuma empresa.",
+      ]],
+      ["Por que ele muda a conta de aquisição", [
+        "Churn alto encurta o tempo de permanência, derruba o LTV e alonga o payback. Nesse cenário, cada real em mídia compra cliente que sai antes de se pagar, e escalar verba acelera a perda.",
+        "Antes de aumentar investimento em canal novo, compare o churn entre canais e turmas de clientes. Canal que traz cliente que cancela rápido pode ter CAC barato e ainda assim ser o mais caro da operação.",
+      ]],
+      ["O que medir para agir", [
+        "Motivo de cancelamento registrado, tempo até o primeiro valor entregue e uso nos primeiros dias são sinais que antecedem o cancelamento. Sem registrar motivo, a empresa só enxerga o número, nunca a causa.",
+        "Cliente que nunca foi medido não entra na conta como retido: ausência de dado de cancelamento é lacuna de cobertura, não churn zero. Conectar o CRM ou o sistema de cobrança é o que transforma churn em número com fonte.",
+      ]],
+    ],
+    related: ["o-que-e-ltv-e-relacao-com-cac", "payback-do-cac-em-quantos-meses", "cobertura-de-dados-de-marketing"],
+  },
 ];
 
 const esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;");
@@ -384,4 +436,30 @@ ${urls.map(([u, p, d]) => `  <url><loc>${u}</loc><lastmod>${d || DATE}</lastmod>
 </urlset>
 `;
 writeFileSync(join(root, "public", "sitemap.xml"), sitemap);
-console.log(`SEO gerado: ${articles.length} artigos, índice e sitemap com ${urls.length} URLs.`);
+
+// llms.txt: resumo legível por assistentes de IA, gerado da mesma fonte dos
+// artigos para nunca ficar para trás. Sem dado, cliente ou resultado inventado.
+const llms = `# Sinal
+
+> Sinal é um produto da Micheleto Company, em produção aberta e ainda sem lançamento comercial. Recebe dados dos canais de marketing de uma empresa ou holding e devolve leitura de Growth para decidir verba: investimento, leads, clientes e receita conferida por canal, com CAC, CPL e ROAS só quando numerador e denominador estão no mesmo escopo. Sem conta conectada, sem número: ausência de dado aparece como Sem dado, nunca como zero inventado.
+
+## Páginas principais
+
+- [Sinal](${BASE}/): aplicativo, com login; conectar contas em um toque pelas APIs oficiais (Google, Meta, TikTok, LinkedIn e CRM por webhook), somente leitura.
+- [Artigos de Growth](${BASE}/artigos/): guias curtos e diretos, exemplo numérico sempre ilustrativo.
+- [Privacidade](${BASE}/privacidade.html)
+- [Termos](${BASE}/termos.html)
+- [Exclusão de conta](${BASE}/exclusao-de-conta.html)
+
+## Artigos
+
+${articles.map((a) => `- [${a.title}](${BASE}/artigos/${a.slug}.html): ${a.description}`).join("\n")}
+
+## Regras de leitura dos números
+
+- CAC, CPL e ROAS só com numerador e denominador no mesmo escopo (empresa, canal, período).
+- Receita sem conferência na venda fica fora do ROAS confirmado.
+- Cobertura visível: o relatório diz quais contas faltam conectar e a hora da última leitura de cada fonte.
+`;
+writeFileSync(join(root, "public", "llms.txt"), llms);
+console.log(`SEO gerado: ${articles.length} artigos, índice, llms.txt e sitemap com ${urls.length} URLs.`);

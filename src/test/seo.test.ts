@@ -62,6 +62,18 @@ describe("SEO do Sinal (sitemap, artigos, canonical, dados estruturados)", () =>
     for (const f of articleFiles) expect(index).toContain(`href="${f}"`);
   });
 
+  it("llms.txt resume o Sinal e lista todos os artigos, sem inventar resultado", () => {
+    const llms = readFileSync("public/llms.txt", "utf8");
+    expect(llms).toContain("# Sinal");
+    expect(llms).toContain("Micheleto Company");
+    expect(llms).toContain("produção aberta");
+    expect(llms).toContain("Sem dado");
+    for (const f of articleFiles) {
+      expect(llms).toContain(`${BASE}/artigos/${f}`);
+    }
+    expect(llms).not.toMatch(/nossos clientes|case de sucesso|garantimos/i);
+  });
+
   it("app tem canonical, og:locale e dados estruturados da organização", () => {
     expect(root).toContain(`{ rel: "canonical", href: "${BASE}/" }`);
     expect(root).toContain('"og:locale"');
