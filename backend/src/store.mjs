@@ -269,6 +269,12 @@ export class Store {
     return valid;
   }
 
+  async loadBackupMeta() {
+    const meta = this.#readJson("backup-meta.json", null);
+    return meta && typeof meta === "object" ? meta : null;
+  }
+  async saveBackupMeta(meta) { this.#writeJson("backup-meta.json", meta); return meta; }
+
   /** Backup: lê as coleções cruas (tokens já criptografados dentro). */
   async exportCollections() {
     const out = {};
@@ -440,6 +446,11 @@ export class KvStore extends Store {
     await this.#set("experiments", valid);
     return valid;
   }
+  async loadBackupMeta() {
+    const meta = await this.#get("backup-meta", null);
+    return meta && typeof meta === "object" ? meta : null;
+  }
+  async saveBackupMeta(meta) { await this.#set("backup-meta", meta); return meta; }
   async exportCollections() {
     const out = {};
     for (const name of BACKUP_COLLECTIONS) out[name] = await this.#get(name, BACKUP_DEFAULTS[name]);

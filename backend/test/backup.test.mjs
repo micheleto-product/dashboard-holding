@@ -8,6 +8,7 @@ import { createApp } from "../src/app.mjs";
 import { loadConfig } from "../src/config.mjs";
 import { KvStore, Store } from "../src/store.mjs";
 import { createBackup, parseBackup, restoreBackup } from "../src/backup.mjs";
+import { hashPassword } from "../src/users.mjs";
 
 const key = randomBytes(32).toString("base64");
 const newStore = () => new Store(mkdtempSync(join(tmpdir(), "sinal-backup-")), key);
@@ -100,6 +101,52 @@ test("exportar backup pela API é só para admin", async () => {
     const body = await admin.json();
     assert.equal(body.app, "sinal");
     assert.ok(!JSON.stringify(body).includes("token-google-secreto"));
+  } finally {
+    server.close();
+  }
+});
+
+test("backup pela tela: admin com senha baixa e registra; sem senha ou sem nível, não", async () => {
+  const users = [
+    { id: "dona-backup", name: "Dona Backup", email: "dona@empresa.com", role: "owner", brands: ["*"], passwordHash: hashPassword("senha-forte-backup-1") },
+    { id: "gestor-backup", name: "Gestor Backup", email: "gestor@empresa.com", role: "channel-manager", accessLevel: "production", brands: ["sinal"], channels: ["midias"], passwordHash: hashPassword("senha-forte-gestor-22") },
+  ];
+  const config = loadConfig({
+    ADMIN_API_KEY: "admin-key-com-mais-de-32-caracteres-ok",
+    TOKEN_ENCRYPTION_KEY: key,
+    SESSION_SECRET: "session-secret-com-mais-de-32-caracteres",
+    CORPORATE_USERS_JSON: JSON.stringify(users),
+    DATA_DIR: mkdtempSync(join(tmpdir(), "sinal-backup-")),
+  });
+  const store = new Store(config.dataDir, config.tokenEncryptionKey);
+  const server = createApp({ config, store, fetchImpl: fetch });
+  await new Promise((resolve) => server.listen(0, resolve));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const post = (path, body, cookie) => fetch(`${base}${path}`, { method: "POST", headers: { "content-type": "application/json", ...(cookie ? { cookie } : {}) }, body: JSON.stringify(body) });
+  const login = async (email, password) => {
+    const r = await post("/auth/login", { email, password });
+    assert.equal(r.status, 200);
+    return r.headers.get("set-cookie").split(";")[0];
+  };
+  try {
+    const cookie = await login("dona@empresa.com", "senha-forte-backup-1");
+    // Status inicial: nunca baixado.
+    const status0 = await (await fetch(`${base}/api/backup/status`, { headers: { cookie } })).json();
+    assert.equal(status0.lastExportAt, null);
+    // Sessão sozinha (GET) e senha errada não levam o backup.
+    assert.equal((await fetch(`${base}/api/backup/export`, { headers: { cookie } })).status, 403);
+    assert.equal((await post("/api/backup/export", { password: "errada-errada-errada" }, cookie)).status, 401);
+    // Quem não é admin/co-admin não baixa nem com a própria senha.
+    const gestor = await login("gestor@empresa.com", "senha-forte-gestor-22");
+    assert.equal((await post("/api/backup/export", { password: "senha-forte-gestor-22" }, gestor)).status, 403);
+    assert.equal((await fetch(`${base}/api/backup/status`, { headers: { cookie: gestor } })).status, 403);
+    // Admin com senha baixa, e a data fica registrada para o aviso de 7 dias.
+    const res = await post("/api/backup/export", { password: "senha-forte-backup-1" }, cookie);
+    assert.equal(res.status, 200);
+    const backup = await res.json();
+    assert.equal(backup.app, "sinal");
+    const status1 = await (await fetch(`${base}/api/backup/status`, { headers: { cookie } })).json();
+    assert.equal(status1.lastExportAt, backup.createdAt);
   } finally {
     server.close();
   }

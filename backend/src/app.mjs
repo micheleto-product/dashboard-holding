@@ -628,15 +628,53 @@ export function createHandler({ config, store, fetchImpl = fetch }) {
       }
       // Backup criptografado: só admin/co-admin ou chave admin. O arquivo
       // sai criptografado com a chave do servidor e checksum; restaurar é
-      // só por comando do dono (backup-cli), nunca por esta API.
-      if (req.method === "GET" && path === "/api/backup/export") {
+      // só por comando do dono (backup-cli), nunca por esta API. Pela tela,
+      // baixar exige senha atual (+ MFA quando ativo), como as outras ações
+      // sensíveis: sessão roubada sozinha não leva o backup. GET fica só
+      // para a chave admin (automação do dono fora do navegador).
+      if (req.method === "GET" && path === "/api/backup/status") {
         if (!(await requireActor(req, res, { adminOnly: true }))) return;
+        const meta = store.loadBackupMeta ? await store.loadBackupMeta().catch(() => null) : null;
+        return send(req, res, 200, { ok: true, lastExportAt: meta?.lastExportAt || null, lastExportBy: meta?.lastExportBy || null });
+      }
+      if (req.method === "POST" && path === "/api/backup/export") {
+        const user = await sessionUser(req);
+        if (!user) return fail(req, res, 401, "unauthorized");
+        if (user.holdingId !== "micheleto-company") return fail(req, res, 403, "forbidden_holding");
+        if (!canManageAccounts(user)) return fail(req, res, 403, "forbidden");
+        const body = await readBody(req).catch(() => null);
+        const guard = await sharedGuardCheck(user.email, ip);
+        if (!guard.ok) return send(req, res, 429, { ok: false, error: "login_locked", retryAfterSeconds: guard.retryAfterSeconds }, { "retry-after": String(guard.retryAfterSeconds) });
+        const passwordOk = authenticateCorporateUser(await allCorporateUsers(), user.email, body?.password || "")?.id === user.id;
+        let codeOk = true;
+        if (passwordOk && user.mfaEnabled === true) codeOk = (await verifyCurrentMfa(user, body?.code)).ok;
+        if (!passwordOk || !codeOk) {
+          const after = await sharedGuardFailure(user.email, ip);
+          if (!after.ok) return send(req, res, 429, { ok: false, error: "login_locked", retryAfterSeconds: after.retryAfterSeconds }, { "retry-after": String(after.retryAfterSeconds) });
+          return fail(req, res, 401, "backup_export_invalid");
+        }
+        await sharedGuardSuccess(user.email, ip);
         try {
           const backup = await createBackup(store);
-          const day = backup.createdAt.slice(0, 10);
-          log("info", "backup exportado pelo admin", { createdAt: backup.createdAt });
+          if (store.saveBackupMeta) await store.saveBackupMeta({ lastExportAt: backup.createdAt, lastExportBy: user.id }).catch(() => {});
+          log("info", "backup exportado pelo admin", { createdAt: backup.createdAt, by: user.id });
           return send(req, res, 200, backup, {
-            "content-disposition": `attachment; filename="sinal-backup-${day}.json"`,
+            "content-disposition": `attachment; filename="sinal-backup-${backup.createdAt.slice(0, 10)}.json"`,
+          });
+        } catch {
+          return fail(req, res, 503, "backup_unavailable");
+        }
+      }
+      if (req.method === "GET" && path === "/api/backup/export") {
+        const actor = await requireActor(req, res, { adminOnly: true });
+        if (!actor) return;
+        if (actor.kind !== "api") return fail(req, res, 403, "backup_export_password_required");
+        try {
+          const backup = await createBackup(store);
+          if (store.saveBackupMeta) await store.saveBackupMeta({ lastExportAt: backup.createdAt, lastExportBy: "api" }).catch(() => {});
+          log("info", "backup exportado pela chave admin", { createdAt: backup.createdAt });
+          return send(req, res, 200, backup, {
+            "content-disposition": `attachment; filename="sinal-backup-${backup.createdAt.slice(0, 10)}.json"`,
           });
         } catch {
           return fail(req, res, 503, "backup_unavailable");

@@ -196,6 +196,62 @@ function SessionsPanel() {
   );
 }
 
+function BackupPanel() {
+  const { user } = useAuth();
+  const [password, setPassword] = useState("");
+  const [code, setCode] = useState("");
+  const [msg, setMsg] = useState("");
+  const [lastExportAt, setLastExportAt] = useState<string | null | undefined>(undefined);
+  useEffect(() => {
+    if (!SINAL_API_URL) return;
+    fetch(`${SINAL_API_URL}/backup/status`, { credentials: "include" })
+      .then(async (r) => { const d = await r.json().catch(() => ({})); if (r.ok) setLastExportAt(d.lastExportAt ?? null); })
+      .catch(() => {});
+  }, []);
+  if (!user || user.mode !== "api" || !SINAL_API_URL || !canManageAccounts(user)) return null;
+  const mfa = Boolean(user.mfaEnabled);
+  const stale = lastExportAt === null || (lastExportAt !== undefined && Date.now() - new Date(lastExportAt).getTime() > 7 * 24 * 60 * 60 * 1000);
+  async function submit() {
+    const r = await fetch(`${SINAL_API_URL}/backup/export`, { method: "POST", credentials: "include", headers: { "content-type": "application/json" }, body: JSON.stringify({ password, code }) }).catch(() => null);
+    if (!r?.ok) {
+      const data = r ? await r.json().catch(() => ({})) : {};
+      setMsg(data.error === "login_locked" ? "Muitas tentativas. Aguarde alguns minutos e tente de novo." : mfa ? "Confira sua senha e o código do autenticador." : "Confira sua senha.");
+      return;
+    }
+    const backup = await r.json().catch(() => null);
+    if (!backup) { setMsg("Não foi possível gerar o backup agora. Tente de novo."); return; }
+    const blob = new Blob([JSON.stringify(backup, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `sinal-backup-${String(backup.createdAt || "").slice(0, 10) || "hoje"}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    setPassword(""); setCode("");
+    setLastExportAt(backup.createdAt || new Date().toISOString());
+    setMsg("Backup baixado e criptografado. Guarde uma cópia fora do servidor (seu computador ou nuvem pessoal). Restaurar é só por comando do dono, nunca pela tela.");
+  }
+  return (
+    <Panel title="Backup da holding" subtitle="Contas, conexões e dados do servidor em arquivo criptografado. Só administrador e coadministrador.">
+      <div className="grid gap-3 text-sm">
+        <p role="status" className={stale ? "rounded-lg bg-primary/10 p-3" : undefined}>
+          {lastExportAt === undefined
+            ? "Conferindo quando foi o último backup..."
+            : lastExportAt === null
+              ? "Nenhum backup baixado ainda. Baixe o primeiro e guarde fora do servidor."
+              : `Último backup baixado em ${new Date(lastExportAt).toLocaleString("pt-BR")}.${stale ? " Já passou de 7 dias: baixe um novo." : ""}`}
+        </p>
+        <div className="flex flex-wrap gap-2">
+          <Input aria-label="Sua senha para baixar o backup" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Sua senha" className="max-w-52" />
+          {mfa && <Input aria-label="Código do autenticador para baixar o backup" inputMode="numeric" autoComplete="one-time-code" value={code} onChange={(e) => setCode(e.target.value)} placeholder="Código de 6 dígitos" className="max-w-52" />}
+          <Button type="button" className="w-fit" onClick={() => void submit()}>Baixar backup criptografado</Button>
+        </div>
+        {msg && <p role="status" className="rounded-lg bg-primary/10 p-3">{msg}</p>}
+      </div>
+    </Panel>
+  );
+}
+
 export function AccountsManager() {
   const { user } = useAuth();
   const [localAccounts, setLocalAccounts] = useState<CorporateUser[]>([]);
@@ -403,6 +459,7 @@ export function AccountsManager() {
       <ExportDataPanel />
       <SessionsPanel />
       <MfaPanel />
+      <BackupPanel />
       {user.mode === "api" && !apiAccounts && (
         <p role="status" className="rounded-lg border bg-card p-4 text-sm">
           {apiError
