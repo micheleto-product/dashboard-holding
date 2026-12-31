@@ -406,7 +406,7 @@ function AssistantPage() {
         <p className="mt-2 text-center text-[11px] text-muted-foreground">
           Escreva ou aperte e segure o microfone para falar; solte para enviar. Aprende com seu
           feedback neste aparelho, sem enviar dado para fora. Respostas calculadas a partir dos
-          dados exibidos no painel, com demonstração e importação identificadas.
+          dados reais dos canais conectados e importação identificada; sem conexão, Sem dado.
         </p>
       </form>
     </div>

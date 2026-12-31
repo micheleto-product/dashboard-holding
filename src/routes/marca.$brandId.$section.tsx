@@ -1,16 +1,12 @@
 import { createFileRoute, notFound } from "@tanstack/react-router";
-import { useEffect, useMemo } from "react";
+import { useEffect } from "react";
 import { useAppState } from "@/components/bi/app-state";
-import { KpiGrid } from "@/components/bi/kpi-card";
-import { PageHeader, Panel } from "@/components/bi/panel";
-import { ChartRenderer } from "@/components/bi/chart-renderer";
-import { DataTable } from "@/components/bi/data-table";
+import { PageHeader } from "@/components/bi/panel";
 import { BrandMark } from "@/components/bi/app-sidebar";
 import { getBrand } from "@/lib/bi/brands";
 import { getSection } from "@/lib/bi/sections.meta";
-import { getSectionData } from "@/lib/bi/sections.data";
 import { periodLabel } from "@/lib/bi/period";
-import { isDemoSectionPage, isMediaSection, LINKEDIN_CONNECTOR } from "@/lib/bi/media-connectors";
+import { isMediaSection, LINKEDIN_CONNECTOR } from "@/lib/bi/media-connectors";
 import { useAuth } from "@/components/bi/auth-state";
 import { LinkedInConnect } from "@/components/bi/linkedin-connect";
 import { MetaRealData } from "@/components/bi/channel-real-data";
@@ -66,7 +62,6 @@ function BrandSectionPage() {
   }, [brandId, setBrandId]);
 
   const { user } = useAuth();
-  const data = useMemo(() => getSectionData(brand, sectionId, period), [brand, sectionId, period]);
   if (!canViewBrand(user, brandId) || !canViewSection(user, sectionId)) {
     return (
       <div className="mx-auto max-w-xl p-6">
@@ -80,7 +75,6 @@ function BrandSectionPage() {
       </div>
     );
   }
-  if (!data) return null;
 
   return (
     <div className="mx-auto max-w-[1440px] space-y-6 p-4 md:p-6" key={`${brandId}-${sectionId}`}>
@@ -95,15 +89,6 @@ function BrandSectionPage() {
           </div>
         }
       />
-      {!isMediaSection(sectionId) && isDemoSectionPage(brandId, sectionId) ? (
-        <p
-          role="note"
-          className="rounded-lg border border-warning/40 bg-warning-soft px-4 py-3 text-sm"
-        >
-          Demonstração identificada: KPIs, gráficos e tabela desta página são dados de amostra, não
-          números reais de {brand.name}. Não usar para decidir verba.
-        </p>
-      ) : null}
       {isMediaSection(sectionId) ? (
         <div
           className="rounded-lg border border-dashed bg-card p-4 text-sm text-muted-foreground"
@@ -181,19 +166,10 @@ function BrandSectionPage() {
       ) : sectionId === "revops" ? (
         <CrmRealData brandId={brandId} brandName={brand.name} />
       ) : (
-        <>
-          <KpiGrid kpis={data.kpis} />
-          <div className="grid gap-4 xl:grid-cols-2">
-            {data.charts.map((chart) => (
-              <Panel key={chart.title} title={chart.title} subtitle={chart.subtitle}>
-                <ChartRenderer spec={chart} />
-              </Panel>
-            ))}
-          </div>
-          <Panel title={data.table.title} subtitle={data.table.subtitle}>
-            <DataTable spec={data.table} />
-          </Panel>
-        </>
+        <NoRealDataPanel>
+          Sem dado nesta empresa ainda. Conecte os canais em Conectar contas ou importe um CSV;
+          os números aparecem conforme cada fonte entra, sem demonstração no lugar.
+        </NoRealDataPanel>
       )}
     </div>
   );

@@ -1,6 +1,6 @@
 import { BRANDS } from "./brands";
-import { getHoldingSummary, healthFromGoal } from "./holding";
-import { formatValue, formatDelta } from "./format";
+import { healthFromGoal } from "./holding";
+import { formatValue } from "./format";
 import { periodLabel, type PeriodState } from "./period";
 import {
   metricValue,
@@ -238,16 +238,16 @@ function forecastReply(dataset: GrowthDataset, sourceLabel: string, q: string): 
   };
 }
 
-/** Responde a partir do dataset atual; sem dataset, usa a demonstração identificada. */
+/** Responde só do dataset atual; sem dado conectado/importado, diz Sem dado. */
 export function answer(
   question: string,
   period: PeriodState,
   dataset?: GrowthDataset,
 ): AssistantReply {
   const q = norm(question);
-  const p = periodLabel(period).toLowerCase();
+  void periodLabel(period);
   const sourceLabel =
-    dataset?.mode === "import" ? "dados importados nesta sessão" : "dados de demonstração";
+    dataset?.mode === "import" ? "dados importados nesta sessão" : dataset?.mode === "sample" ? "dados de demonstração opcional" : "conta sem dados conectados";
   if (
     dataset &&
     (q.includes("previs") ||
@@ -375,83 +375,8 @@ export function answer(
     };
   }
 
-  const { items, totals, change } = getHoldingSummary(period);
-  const by = <K extends keyof (typeof items)[number]>(k: K, asc = false) =>
-    [...items].sort((a, b) => (asc ? 1 : -1) * ((a[k] as number) - (b[k] as number)));
-
-  if (q.includes("roas") || q.includes("retorno")) {
-    const r = by("roas");
-    return {
-      text: `Dados de demonstração, período (${p}): o ROAS global da holding é ${formatValue(totals.roas, "multiplier")} (${formatDelta(change.roas)} vs. período anterior).`,
-      bullets: r.map(
-        (s, i) =>
-          `${i + 1}º ${s.brand.name}: ${formatValue(s.roas, "multiplier")} — investimento de ${formatValue(s.investment, "currency")}`,
-      ),
-      recommendation: "Leitura de demonstração: não use para realocar verba real.",
-    };
-  }
-  if (q.includes("cac") || q.includes("custo de aquisicao")) {
-    const r = by("cac", true);
-    return {
-      text: `Dados de demonstração: o CAC médio ponderado do grupo está em ${formatValue(totals.cac, "currency")} (${formatDelta(change.cac)}).`,
-      bullets: r.map(
-        (s) => `${s.brand.name}: ${formatValue(s.cac, "currency")} (${formatDelta(s.change.cac)})`,
-      ),
-      recommendation: "Leitura de demonstração: não use para decidir verba real.",
-    };
-  }
-  if (
-    q.includes("meta") ||
-    q.includes("saude") ||
-    q.includes("risco") ||
-    q.includes("critic") ||
-    q.includes("atencao")
-  ) {
-    const r = by("goalPct", true);
-    const risk = r.filter((s) => s.health.tone !== "success");
-    return {
-      text: risk.length
-        ? `Dados de demonstração: ${risk.length} de ${items.length} empresas estão abaixo da meta no período (${p}).`
-        : `Dados de demonstração: todas as empresas estão dentro da meta no período (${p}).`,
-      bullets: r.map(
-        (s) => `${s.brand.name}: ${formatValue(s.goalPct, "percent")} da meta — ${s.health.label}`,
-      ),
-      recommendation:
-        "Leitura de demonstração: importe meta_receita e receita conferida para ler a meta real.",
-    };
-  }
-  if (q.includes("lead")) {
-    const r = by("qualifiedLeads");
-    return {
-      text: `Dados de demonstração: a holding gerou ${formatValue(totals.qualifiedLeads, "number", { compact: false })} leads qualificados (${formatDelta(change.leads)}).`,
-      bullets: r.map(
-        (s) =>
-          `${s.brand.name}: ${formatValue(s.qualifiedLeads, "number", { compact: false })} leads qualificados de ${formatValue(s.leads, "number", { compact: false })} totais`,
-      ),
-      recommendation:
-        "Leitura de demonstração: importe leads por empresa e canal para ler o dado real.",
-    };
-  }
-  if (q.includes("invest") || q.includes("verba") || q.includes("orcamento")) {
-    const r = by("investment");
-    return {
-      text: `Dados de demonstração: o investimento total em marketing foi de ${formatValue(totals.investment, "currency")} (${formatDelta(change.investment)}).`,
-      bullets: r.map(
-        (s) =>
-          `${s.brand.name}: ${formatValue(s.investment, "currency")} — ${share(s.investment, totals.investment)}`,
-      ),
-      recommendation:
-        "Leitura de demonstração: importe investimento por empresa e canal para ler o dado real.",
-    };
-  }
-  const r = by("revenue");
   return {
-    text: `Dados de demonstração, resumo do período (${p}): receita consolidada de ${formatValue(totals.revenue, "currency")} (${formatDelta(change.revenue)}), com ROAS de ${formatValue(totals.roas, "multiplier")} e CAC médio de ${formatValue(totals.cac, "currency")}.`,
-    bullets: r.map(
-      (s) =>
-        `${s.brand.name}: ${formatValue(s.revenue, "currency")} de receita · ${formatValue(s.goalPct, "percent")} da meta · ${s.health.label}`,
-    ),
-    recommendation:
-      "Pergunte sobre ROAS, CAC, metas, leads ou investimento para aprofundar a análise.",
+    text: "Sem dado para responder: esta conta ainda não tem canal conectado nem importação aplicada, e ausência não vira zero nem demonstração.",
+    recommendation: "Conecte um canal em Conectar contas ou importe um CSV; os dados aparecem conforme cada fonte entra.",
   };
 }

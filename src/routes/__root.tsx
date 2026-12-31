@@ -101,13 +101,13 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       {
         name: "description",
         content:
-          "Sinal, produto da Micheleto Company em produção aberta: leitura de Growth dos canais de marketing, com demonstração identificada e ausência de dado sem zero fingido.",
+          "Sinal, produto da Micheleto Company em produção aberta: leitura de Growth dos canais de marketing, conta zerada até conectar canais, ausência de dado sem zero fingido.",
       },
       { property: "og:title", content: "Sinal · Growth Intelligence" },
       {
         property: "og:description",
         content:
-          "Sinal, produto da Micheleto Company em produção aberta: leitura de Growth dos canais de marketing, com demonstração identificada e ausência de dado sem zero fingido.",
+          "Sinal, produto da Micheleto Company em produção aberta: leitura de Growth dos canais de marketing, conta zerada até conectar canais, ausência de dado sem zero fingido.",
       },
       { property: "og:type", content: "website" },
       { property: "og:site_name", content: "Sinal" },
@@ -227,7 +227,7 @@ function RootShell({ children }: { children: ReactNode }) {
                   inLanguage: "pt-BR",
                   url: "https://sinal-tawny.vercel.app/",
                   description:
-                    "Leitura de Growth dos canais de marketing, em produção aberta, com demonstração identificada e ausência de dado sem zero fingido.",
+                    "Leitura de Growth dos canais de marketing, em produção aberta, conta zerada até conectar canais, ausência de dado sem zero fingido.",
                 },
               ],
             }),

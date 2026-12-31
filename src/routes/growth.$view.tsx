@@ -76,8 +76,8 @@ function GrowthPage() {
         title={current.name}
         description="Nove pilares, canais e métricas em uma leitura única para decidir onde colocar verba, o que cortar e qual próximo passo faz sentido."
         actions={
-          <Badge variant={dataset.mode === "sample" ? "warning" : "success"}>
-            {dataset.mode === "sample" ? "Dados de demonstração" : "Dados importados nesta sessão"}
+          <Badge variant={dataset.mode === "import" ? "success" : "warning"}>
+            {dataset.mode === "sample" ? "Demonstração opcional" : dataset.mode === "empty" ? "Sem dado · conecte canais" : "Dados importados nesta sessão"}
           </Badge>
         }
       />
@@ -456,7 +456,7 @@ function ReportsView({
     <Panel
       title="Relatório de Growth"
       subtitle={`${filtered.length} de ${scopedFacts.length} registros do seu escopo · ${
-        dataset.mode === "sample" ? "demonstração identificada" : "importação da sessão"
+        dataset.mode === "sample" ? "demonstração opcional identificada" : dataset.mode === "empty" ? "sem dado · conecte canais ou importe" : "importação da sessão"
       }`}
     >
       <div className="space-y-5">

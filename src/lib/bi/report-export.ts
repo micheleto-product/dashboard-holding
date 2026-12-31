@@ -109,7 +109,7 @@ export function summarizeReport(
       hour: "2-digit",
       minute: "2-digit",
     }),
-    originLabel: isDemo ? "Dados de demonstração identificados" : "Dados importados nesta sessão",
+    originLabel: isDemo ? "Dados de demonstração identificados" : dataset.mode === "empty" ? "Sem dado · nenhum canal conectado" : "Dados importados nesta sessão",
     isDemo,
     records: facts.length,
     brands,

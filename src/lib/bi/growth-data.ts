@@ -7,7 +7,7 @@ import { CHANNELS, METRICS, NATURES, PILLARS, type Channel, type Metric, type Na
 import { canViewBrand, canViewGrowthChannel, hasFullAccess, type CorporateUser } from './auth';
 export type Fact = { date: string; brandId: string; channelId: string; subchannelId: string; platform: string; nature: Nature; campaign: string; metricId: string; value: number; source: string; version: string };
 export type RevenueEntry = { date: string; brandId: string; value: number; source: string };
-export type GrowthDataset = { facts: Fact[]; revenue: RevenueEntry[]; mode: 'sample'|'import'; version: string };
+export type GrowthDataset = { facts: Fact[]; revenue: RevenueEntry[]; mode: 'empty'|'sample'|'import'; version: string };
 /**
  * Escopo da conta aplicado na origem: toda tela, relatório e assistente leem
  * só empresas/canais liberados, mesmo por URL direta. Receita do CRM não tem
@@ -154,6 +154,7 @@ export function revenueReconciliation(dataset: GrowthDataset): RevenueReconcilia
     status: unattributed > 0.005 ? 'com-nao-atribuido' : 'conferida',
   };
 }
+export function emptyDataset(): GrowthDataset { return { facts: [], revenue: [], mode: 'empty', version: 'empty-v1' }; }
 export function sampleDataset(period: PeriodState): GrowthDataset {
   const range = periodRange(period);
   const start = new Date(`${range.from}T12:00:00`), end = new Date(`${range.to}T12:00:00`);
@@ -322,7 +323,7 @@ export function buildReportCsv(
       fact.metricId,
       fact.value,
       fact.source,
-      dataset.mode === "sample" ? "demonstração" : "importado nesta sessão",
+      dataset.mode === "sample" ? "demonstração" : dataset.mode === "empty" ? "sem dado" : "importado nesta sessão",
       dataset.version,
     ];
   });
