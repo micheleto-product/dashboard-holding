@@ -72,17 +72,17 @@ export function loadConfig(env = process.env) {
     // Meta gratuita em um login: Instagram, Facebook e Meta Ads somente
     // leitura. Permissões além do básico podem pedir revisão do app.
     meta: {
-      appId: env.META_APP_ID || "",
-      appSecret: env.META_APP_SECRET || "",
+      appId: (env.META_APP_ID || "").trim(),
+      appSecret: (env.META_APP_SECRET || "").trim(),
       // App novo (Instagram + Página) usa Facebook Login for Business:
       // as permissões vivem numa configuração do painel Meta e o diálogo
       // recebe config_id em vez de scope. Sem esta variável, o fluxo
       // clássico por scope continua valendo para app antigo compatível.
       loginConfigId:
-        env.META_LOGIN_CONFIG_ID ||
-        env.META_LOGIN_CONFING_ID ||
-        env.META_LOGING_CONFIG_ID ||
-        "",
+        (env.META_LOGIN_CONFIG_ID ||
+          env.META_LOGIN_CONFING_ID ||
+          env.META_LOGING_CONFIG_ID ||
+          "").trim(),
       redirectUri:
         env.META_REDIRECT_URI ||
         (productionOrigin ? `${productionOrigin}/api/auth/meta/callback` : ""),
