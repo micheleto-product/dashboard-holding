@@ -1,0 +1,99 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
+  <channel>
+    <title>Artigos de Growth do Sinal</title>
+    <link>https://sinal-tawny.vercel.app/artigos/</link>
+    <atom:link href="https://sinal-tawny.vercel.app/artigos.xml" rel="self" type="application/rss+xml"/>
+    <description>Guias curtos e diretos de Growth da Micheleto Company, sem dado, cliente ou resultado inventado. Exemplo numérico é sempre ilustrativo.</description>
+    <language>pt-BR</language>
+    <lastBuildDate>Thu, 31 Dec 2026 12:00:00 GMT</lastBuildDate>
+    <item>
+      <title>O que é LTV e como ele conversa com o CAC</title>
+      <link>https://sinal-tawny.vercel.app/artigos/o-que-e-ltv-e-relacao-com-cac.html</link>
+      <guid isPermaLink="true">https://sinal-tawny.vercel.app/artigos/o-que-e-ltv-e-relacao-com-cac.html</guid>
+      <description>LTV é quanto o cliente vale ao longo do tempo. Veja como calcular, a relação LTV/CAC e por que os dois números decidem se crescer compensa.</description>
+      <pubDate>Thu, 31 Dec 2026 12:00:00 GMT</pubDate>
+      <category>Growth</category>
+    </item>
+    <item>
+      <title>Taxa de conversão do funil: onde o cliente some</title>
+      <link>https://sinal-tawny.vercel.app/artigos/taxa-de-conversao-do-funil.html</link>
+      <guid isPermaLink="true">https://sinal-tawny.vercel.app/artigos/taxa-de-conversao-do-funil.html</guid>
+      <description>Taxa de conversão mede quantos avançam em cada etapa do funil. Como calcular por etapa, achar o gargalo e não confundir volume com resultado.</description>
+      <pubDate>Thu, 31 Dec 2026 12:00:00 GMT</pubDate>
+      <category>Growth</category>
+    </item>
+    <item>
+      <title>Experimentos de Growth com critério de sucesso e de pausa</title>
+      <link>https://sinal-tawny.vercel.app/artigos/experimentos-de-growth-com-criterio.html</link>
+      <guid isPermaLink="true">https://sinal-tawny.vercel.app/artigos/experimentos-de-growth-com-criterio.html</guid>
+      <description>Experimento de Growth bom nasce com hipótese, métrica, critério de sucesso e critério de pausa. Como testar sem transformar verba em aposta.</description>
+      <pubDate>Thu, 31 Dec 2026 12:00:00 GMT</pubDate>
+      <category>Growth</category>
+    </item>
+    <item>
+      <title>Payback do CAC: em quantos meses o cliente se paga</title>
+      <link>https://sinal-tawny.vercel.app/artigos/payback-do-cac-em-quantos-meses.html</link>
+      <guid isPermaLink="true">https://sinal-tawny.vercel.app/artigos/payback-do-cac-em-quantos-meses.html</guid>
+      <description>Payback do CAC é o tempo para o cliente devolver o custo de aquisição. Como calcular com margem, por que o prazo importa tanto quanto o valor e o erro de usar receita bruta.</description>
+      <pubDate>Thu, 31 Dec 2026 12:00:00 GMT</pubDate>
+      <category>Growth</category>
+    </item>
+    <item>
+      <title>Churn e retenção: crescer sem encher balde furado</title>
+      <link>https://sinal-tawny.vercel.app/artigos/churn-e-retencao-de-clientes.html</link>
+      <guid isPermaLink="true">https://sinal-tawny.vercel.app/artigos/churn-e-retencao-de-clientes.html</guid>
+      <description>Churn é a taxa de clientes que cancelam. Como calcular, a diferença para retenção e por que adquirir cliente novo sem cuidar de quem já é cliente sai caro.</description>
+      <pubDate>Thu, 31 Dec 2026 12:00:00 GMT</pubDate>
+      <category>Growth</category>
+    </item>
+    <item>
+      <title>O que é CAC e como calcular sem se enganar</title>
+      <link>https://sinal-tawny.vercel.app/artigos/o-que-e-cac-e-como-calcular.html</link>
+      <guid isPermaLink="true">https://sinal-tawny.vercel.app/artigos/o-que-e-cac-e-como-calcular.html</guid>
+      <description>CAC é o custo de aquisição de cliente. Veja a fórmula, o que entra na conta, o erro mais comum e quando o CAC não pode ser calculado.</description>
+      <pubDate>Wed, 30 Dec 2026 12:00:00 GMT</pubDate>
+      <category>Growth</category>
+    </item>
+    <item>
+      <title>Como calcular ROAS e CPL, e a diferença entre eles</title>
+      <link>https://sinal-tawny.vercel.app/artigos/como-calcular-roas-e-cpl.html</link>
+      <guid isPermaLink="true">https://sinal-tawny.vercel.app/artigos/como-calcular-roas-e-cpl.html</guid>
+      <description>ROAS mede retorno sobre investimento em mídia e CPL mede custo por lead. Fórmulas, exemplos ilustrativos e quando cada um ajuda a decidir verba.</description>
+      <pubDate>Wed, 30 Dec 2026 12:00:00 GMT</pubDate>
+      <category>Growth</category>
+    </item>
+    <item>
+      <title>Cobertura de dados: por que Sem dado não é zero</title>
+      <link>https://sinal-tawny.vercel.app/artigos/cobertura-de-dados-de-marketing.html</link>
+      <guid isPermaLink="true">https://sinal-tawny.vercel.app/artigos/cobertura-de-dados-de-marketing.html</guid>
+      <description>Relatório de marketing que mostra zero onde falta dado engana a decisão de verba. Entenda cobertura, ausência de dado e como ler um painel honesto.</description>
+      <pubDate>Wed, 30 Dec 2026 12:00:00 GMT</pubDate>
+      <category>Growth</category>
+    </item>
+    <item>
+      <title>Google Analytics 4 e Search Console: o que cada um mostra</title>
+      <link>https://sinal-tawny.vercel.app/artigos/google-analytics-4-e-search-console.html</link>
+      <guid isPermaLink="true">https://sinal-tawny.vercel.app/artigos/google-analytics-4-e-search-console.html</guid>
+      <description>GA4 mostra o que acontece no site e o Search Console mostra como o site aparece na busca do Google. Como usar os dois juntos, de graça.</description>
+      <pubDate>Wed, 30 Dec 2026 12:00:00 GMT</pubDate>
+      <category>Growth</category>
+    </item>
+    <item>
+      <title>Relatório de Growth que serve para decidir verba</title>
+      <link>https://sinal-tawny.vercel.app/artigos/relatorio-de-growth-para-decidir-verba.html</link>
+      <guid isPermaLink="true">https://sinal-tawny.vercel.app/artigos/relatorio-de-growth-para-decidir-verba.html</guid>
+      <description>O que um relatório de Growth precisa mostrar para decidir onde colocar o próximo real: cobertura, CAC, ROAS, CPL, experimento e próximo passo.</description>
+      <pubDate>Wed, 30 Dec 2026 12:00:00 GMT</pubDate>
+      <category>Growth</category>
+    </item>
+    <item>
+      <title>Atribuição de marketing: o último clique não direto</title>
+      <link>https://sinal-tawny.vercel.app/artigos/atribuicao-ultimo-clique-nao-direto.html</link>
+      <guid isPermaLink="true">https://sinal-tawny.vercel.app/artigos/atribuicao-ultimo-clique-nao-direto.html</guid>
+      <description>Atribuição decide qual canal recebe o crédito pela conversão. Entenda o modelo do último clique não direto, seus limites e como não se enganar.</description>
+      <pubDate>Wed, 30 Dec 2026 12:00:00 GMT</pubDate>
+      <category>Growth</category>
+    </item>
+  </channel>
+</rss>

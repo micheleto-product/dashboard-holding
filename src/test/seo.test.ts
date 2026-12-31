@@ -74,6 +74,37 @@ describe("SEO do Sinal (sitemap, artigos, canonical, dados estruturados)", () =>
     expect(llms).not.toMatch(/nossos clientes|case de sucesso|garantimos/i);
   });
 
+  it("artigos são acessíveis no teclado e no celular, com RSS descoberto", () => {
+    for (const f of [...articleFiles, "index.html"]) {
+      const html = readFileSync(`public/artigos/${f}`, "utf8");
+      expect(html).toContain('class="skip" href="#conteudo"');
+      expect(html).toContain("Ir para o conteúdo");
+      expect(html).toContain('<main id="conteudo" tabindex="-1">');
+      expect(html).toContain("a:focus-visible{outline:3px solid");
+      expect(html).toContain("min-height:48px");
+      expect(html).toContain("prefers-reduced-motion");
+      expect(html).toContain('rel="alternate" type="application/rss+xml"');
+      expect(html).toContain('href="../artigos.xml"');
+      expect(html).toContain('name="color-scheme" content="dark"');
+    }
+    for (const f of articleFiles) {
+      const html = readFileSync(`public/artigos/${f}`, "utf8");
+      expect(html).toMatch(/<time datetime="2026-12-\d\d">/);
+      expect(html).toContain('property="article:published_time"');
+    }
+  });
+
+  it("feed RSS lista todos os artigos com data e link canônico", () => {
+    const rss = readFileSync("public/artigos.xml", "utf8");
+    expect(rss).toContain('<rss version="2.0"');
+    expect(rss).toContain("<language>pt-BR</language>");
+    expect((rss.match(/<item>/g) ?? []).length).toBe(articleFiles.length);
+    for (const f of articleFiles) {
+      expect(rss).toContain(`<link>${BASE}/artigos/${f}</link>`);
+    }
+    expect(rss).not.toMatch(/nossos clientes|case de sucesso|garantimos/i);
+  });
+
   it("app tem canonical, og:locale e dados estruturados da organização", () => {
     expect(root).toContain(`{ rel: "canonical", href: "${BASE}/" }`);
     expect(root).toContain('"og:locale"');

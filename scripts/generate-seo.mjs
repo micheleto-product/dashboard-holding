@@ -299,9 +299,9 @@ const bySlug = Object.fromEntries(articles.map((a) => [a.slug, a]));
 const cta = (slug) =>
   `${BASE}/?utm_source=artigo&utm_medium=organico&utm_campaign=seo&utm_content=${slug}`;
 
-const style = `body{font-family:system-ui,-apple-system,Segoe UI,sans-serif;background:#07182E;color:#F4F8FC;margin:0;padding:24px;line-height:1.65}main{max-width:760px;margin:auto}a{color:#7FE3B1}h1{font-size:32px;line-height:1.2;letter-spacing:-.02em}h2{font-size:22px;margin-top:32px}.brand{display:flex;align-items:center;gap:12px;text-decoration:none;color:#F4F8FC}.brand img{border-radius:11px}.brand span{display:grid;line-height:1.15}.brand strong{font-size:24px;letter-spacing:-.02em}.brand small{color:#7FE3B1;font-size:11px;font-weight:700;letter-spacing:.14em;text-transform:uppercase}.meta{color:#B9C9DA;font-size:14px}.cta{display:inline-block;background:#1D6FE0;color:#fff;text-decoration:none;font-weight:700;padding:12px 20px;border-radius:10px;margin:16px 0}.card{border:1px solid #1E3A57;border-radius:14px;padding:16px 20px;margin:14px 0}.card a{text-decoration:none}footer{margin-top:48px;color:#B9C9DA;font-size:14px;border-top:1px solid #1E3A57;padding-top:16px}nav.crumbs{font-size:14px;color:#B9C9DA}`;
+const style = `*{box-sizing:border-box}html{color-scheme:dark}body{font-family:system-ui,-apple-system,Segoe UI,sans-serif;background:#07182E;color:#F4F8FC;margin:0;padding:24px;line-height:1.65;overflow-wrap:break-word}main{max-width:760px;margin:auto}a{color:#7FE3B1;text-underline-offset:3px}a:focus-visible{outline:3px solid #7FE3B1;outline-offset:3px;border-radius:4px}.skip{position:absolute;left:16px;top:-80px;background:#F4F8FC;color:#07182E;font-weight:700;padding:12px 16px;border-radius:10px;z-index:10}.skip:focus{top:16px}h1{font-size:clamp(28px,7vw,36px);line-height:1.2;letter-spacing:-.02em}h2{font-size:22px;margin-top:32px}.brand{display:flex;align-items:center;gap:12px;text-decoration:none;color:#F4F8FC;min-height:48px}.brand img{border-radius:11px;flex:none}.brand span{display:grid;line-height:1.15}.brand strong{font-size:24px;letter-spacing:-.02em}.brand small{color:#7FE3B1;font-size:11px;font-weight:700;letter-spacing:.14em;text-transform:uppercase}.meta{color:#B9C9DA;font-size:14px}.cta{display:inline-flex;align-items:center;min-height:48px;background:#1D6FE0;color:#fff;text-decoration:none;font-weight:700;padding:12px 20px;border-radius:10px;margin:16px 0}.card{border:1px solid #1E3A57;border-radius:14px;padding:16px 20px;margin:14px 0}.card a{display:inline-flex;align-items:center;min-height:44px}footer{margin-top:48px;color:#B9C9DA;font-size:14px;border-top:1px solid #1E3A57;padding-top:16px}footer a{display:inline-flex;align-items:center;min-height:44px;padding:0 4px}nav.crumbs{font-size:14px;color:#B9C9DA}nav.crumbs a{display:inline-flex;align-items:center;min-height:44px;padding:0 4px}@media (prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;transition:none!important;animation:none!important}}@media (forced-colors:active){a,.cta{forced-color-adjust:auto}}`;
 
-function shell({ title, description, canonical, jsonld, body }) {
+function shell({ title, description, canonical, jsonld, body, published, modified }) {
   return `<!doctype html>
 <html lang="pt-BR">
 <head>
@@ -311,12 +311,15 @@ function shell({ title, description, canonical, jsonld, body }) {
 <meta name="description" content="${esc(description)}">
 <link rel="canonical" href="${canonical}">
 <meta name="theme-color" content="#07182E">
+<meta name="color-scheme" content="dark">
+<meta name="robots" content="index,follow,max-image-preview:large">
+<link rel="alternate" type="application/rss+xml" title="Artigos de Growth do Sinal" href="../artigos.xml">
 <meta property="og:type" content="article">
 <meta property="og:site_name" content="Sinal">
 <meta property="og:locale" content="pt_BR">
 <meta property="og:title" content="${esc(title)}">
 <meta property="og:description" content="${esc(description)}">
-<meta property="og:url" content="${canonical}">
+<meta property="og:url" content="${canonical}">${published ? `\n<meta property="article:published_time" content="${published}">\n<meta property="article:modified_time" content="${modified || published}">\n<meta property="article:section" content="Growth">` : ""}
 <meta property="og:image" content="${BASE}/og-image.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
@@ -333,12 +336,13 @@ function shell({ title, description, canonical, jsonld, body }) {
 <style>${style}</style>
 </head>
 <body>
-<main>
+<a class="skip" href="#conteudo">Ir para o conteúdo</a>
+<main id="conteudo" tabindex="-1">
 <p><a class="brand" href="../" aria-label="Sinal, voltar ao início"><img src="../icon.svg" alt="" width="48" height="48"><span><strong>Sinal</strong><small>Growth Intelligence</small></span></a></p>
 ${body}
 <footer>
 <p>O Sinal é um produto da Micheleto Company em produção aberta, ainda sem lançamento comercial. Sem conta conectada, sem número: ausência de dado aparece como ausência, nunca como zero inventado.</p>
-<p><a href="./">Todos os artigos</a> · <a href="../privacidade.html">Privacidade</a> · <a href="../termos.html">Termos</a></p>
+<p><a href="./">Todos os artigos</a> · <a href="../artigos.xml">RSS dos artigos</a> · <a href="../privacidade.html">Privacidade</a> · <a href="../termos.html">Termos</a></p>
 </footer>
 </main>
 </body>
@@ -384,7 +388,7 @@ for (const a of articles) {
   const body = `<nav class="crumbs" aria-label="Você está aqui"><a href="../">Sinal</a> › <a href="./">Artigos</a> › ${esc(a.title)}</nav>
 <article>
 <h1>${esc(a.title)}</h1>
-<p class="meta">Publicado em ${a.dateBr || DATE_BR} · Micheleto Company · Leitura de Growth sem dado inventado</p>
+<p class="meta">Publicado em <time datetime="${a.date || DATE}">${a.dateBr || DATE_BR}</time> · Micheleto Company · Leitura de Growth sem dado inventado</p>
 <p>${esc(a.intro)}</p>
 ${sections}
 <p><a class="cta" href="${cta(a.slug)}">Conhecer o Sinal</a></p>
@@ -392,7 +396,7 @@ ${sections}
 ${related}
 </article>`;
   writeFileSync(join(root, "public", "artigos", `${a.slug}.html`),
-    shell({ title: a.title, description: a.description, canonical, jsonld, body }));
+    shell({ title: a.title, description: a.description, canonical, jsonld, body, published: a.date || DATE, modified: a.date || DATE }));
 }
 
 const indexCanonical = `${BASE}/artigos/`;
@@ -447,6 +451,7 @@ const llms = `# Sinal
 
 - [Sinal](${BASE}/): aplicativo, com login; conectar contas em um toque pelas APIs oficiais (Google, Meta, TikTok, LinkedIn e CRM por webhook), somente leitura.
 - [Artigos de Growth](${BASE}/artigos/): guias curtos e diretos, exemplo numérico sempre ilustrativo.
+- [RSS dos artigos](${BASE}/artigos.xml): feed dos mesmos artigos.
 - [Privacidade](${BASE}/privacidade.html)
 - [Termos](${BASE}/termos.html)
 - [Exclusão de conta](${BASE}/exclusao-de-conta.html)
@@ -462,4 +467,33 @@ ${articles.map((a) => `- [${a.title}](${BASE}/artigos/${a.slug}.html): ${a.descr
 - Cobertura visível: o relatório diz quais contas faltam conectar e a hora da última leitura de cada fonte.
 `;
 writeFileSync(join(root, "public", "llms.txt"), llms);
-console.log(`SEO gerado: ${articles.length} artigos, índice, llms.txt e sitemap com ${urls.length} URLs.`);
+// Feed RSS dos artigos: mesma fonte, sem dado inventado. Datas em UTC ao
+// meio-dia para não trocar de dia no fuso de Sao Paulo.
+const xmlEsc = (t) => esc(t).replace(/"/g, "&quot;");
+const rssDate = (d) => new Date(`${d}T12:00:00Z`).toUTCString();
+const rssItems = [...articles]
+  .sort((x, y) => (y.date || DATE).localeCompare(x.date || DATE))
+  .map((a) => `    <item>
+      <title>${xmlEsc(a.title)}</title>
+      <link>${BASE}/artigos/${a.slug}.html</link>
+      <guid isPermaLink="true">${BASE}/artigos/${a.slug}.html</guid>
+      <description>${xmlEsc(a.description)}</description>
+      <pubDate>${rssDate(a.date || DATE)}</pubDate>
+      <category>Growth</category>
+    </item>`)
+  .join("\n");
+const rss = `<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
+  <channel>
+    <title>Artigos de Growth do Sinal</title>
+    <link>${BASE}/artigos/</link>
+    <atom:link href="${BASE}/artigos.xml" rel="self" type="application/rss+xml"/>
+    <description>Guias curtos e diretos de Growth da Micheleto Company, sem dado, cliente ou resultado inventado. Exemplo numérico é sempre ilustrativo.</description>
+    <language>pt-BR</language>
+    <lastBuildDate>${rssDate(articles.reduce((m, a) => ((a.date || DATE) > m ? a.date || DATE : m), DATE))}</lastBuildDate>
+${rssItems}
+  </channel>
+</rss>
+`;
+writeFileSync(join(root, "public", "artigos.xml"), rss);
+console.log(`SEO gerado: ${articles.length} artigos, índice, RSS, llms.txt e sitemap com ${urls.length} URLs.`);

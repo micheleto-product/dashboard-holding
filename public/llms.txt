@@ -6,6 +6,7 @@
 
 - [Sinal](https://sinal-tawny.vercel.app/): aplicativo, com login; conectar contas em um toque pelas APIs oficiais (Google, Meta, TikTok, LinkedIn e CRM por webhook), somente leitura.
 - [Artigos de Growth](https://sinal-tawny.vercel.app/artigos/): guias curtos e diretos, exemplo numérico sempre ilustrativo.
+- [RSS dos artigos](https://sinal-tawny.vercel.app/artigos.xml): feed dos mesmos artigos.
 - [Privacidade](https://sinal-tawny.vercel.app/privacidade.html)
 - [Termos](https://sinal-tawny.vercel.app/termos.html)
 - [Exclusão de conta](https://sinal-tawny.vercel.app/exclusao-de-conta.html)
