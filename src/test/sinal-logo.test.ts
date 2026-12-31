@@ -104,7 +104,7 @@ describe("logo própria do Sinal em todas as superfícies", () => {
       expect.objectContaining({ src: "icon-maskable-512.png", purpose: "maskable" }),
     );
     const sw = read("public/sw.js");
-    expect(sw).toContain("sinal-shell-v2");
+    expect(sw).toContain("sinal-shell-v3");
     expect(sw).toContain("icon-512.png");
   });
 

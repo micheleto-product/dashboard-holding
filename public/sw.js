@@ -5,7 +5,7 @@
  * número velho. API, login e qualquer resposta autenticada passam direto.
  * Só a casca pública mínima (offline, ícone, manifest) fica em cache.
  */
-const CACHE = "sinal-shell-v2";
+const CACHE = "sinal-shell-v3";
 const SHELL = ["offline.html", "icon.svg", "icon-192.png", "icon-512.png", "manifest.webmanifest"];
 
 self.addEventListener("install", (event) => {

@@ -4,6 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#07182E" />
+    <meta name="color-scheme" content="dark" />
     <title>Sinal · sem conexão</title>
     <link rel="icon" href="icon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="apple-touch-icon.png" sizes="180x180" />
@@ -57,7 +58,7 @@
         margin: 0 0 20px;
       }
       button {
-        min-height: 44px;
+        min-height: 48px;
         padding: 0 22px;
         border: 0;
         border-radius: 10px;
@@ -70,6 +71,20 @@
       button:focus-visible {
         outline: 3px solid #7fe3b1;
         outline-offset: 2px;
+      }
+      html {
+        color-scheme: dark;
+      }
+      @media (prefers-reduced-motion: reduce) {
+        * {
+          transition: none !important;
+          animation: none !important;
+        }
+      }
+      @media (forced-colors: active) {
+        button {
+          forced-color-adjust: auto;
+        }
       }
     </style>
   </head>
@@ -85,6 +100,14 @@
         hoje.
       </p>
       <button type="button" onclick="location.reload()">Tentar de novo</button>
+      <p role="status" aria-live="polite" id="estado"></p>
     </main>
+    <script>
+      // Assim que a conexão voltar, recarrega sozinho para mostrar a leitura atual.
+      window.addEventListener("online", function () {
+        document.getElementById("estado").textContent = "Conexão de volta. Recarregando…";
+        location.reload();
+      });
+    </script>
   </body>
 </html>

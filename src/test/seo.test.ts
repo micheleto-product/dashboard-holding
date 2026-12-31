@@ -105,6 +105,33 @@ describe("SEO do Sinal (sitemap, artigos, canonical, dados estruturados)", () =>
     expect(rss).not.toMatch(/nossos clientes|case de sucesso|garantimos/i);
   });
 
+  it("páginas legais e offline são acessíveis e ligadas entre si", () => {
+    for (const f of ["privacidade.html", "termos.html", "exclusao-de-conta.html"]) {
+      const html = readFileSync(`public/${f}`, "utf8");
+      expect(html).toContain('class="skip" href="#conteudo"');
+      expect(html).toContain('<main id="conteudo" tabindex="-1">');
+      expect(html).toContain("a:focus-visible{outline:3px solid");
+      expect(html).toContain("min-height:44px");
+      expect(html).toContain("prefers-reduced-motion");
+      expect(html).toContain('name="color-scheme" content="dark"');
+      expect(html).toContain(`<link rel="canonical" href="${BASE}/${f}">`);
+      expect(html).toMatch(/<meta name="description" content="[^"]{80,}">/);
+      expect(html).toContain('aria-current="page"');
+      for (const other of ["privacidade.html", "termos.html", "exclusao-de-conta.html"]) {
+        expect(html).toContain(`href="${other}"`);
+      }
+      expect((html.match(/<h1>/g) ?? []).length).toBe(1);
+    }
+    const offline = readFileSync("public/offline.html", "utf8");
+    expect(offline).toContain('name="color-scheme" content="dark"');
+    expect(offline).toContain("prefers-reduced-motion");
+    expect(offline).toContain('aria-live="polite"');
+    // Recarrega sozinho quando a conexão volta, sem número velho.
+    expect(offline).toContain('addEventListener("online"');
+    const sw = readFileSync("public/sw.js", "utf8");
+    expect(sw).toContain('const CACHE = "sinal-shell-v3";');
+  });
+
   it("app tem canonical, og:locale e dados estruturados da organização", () => {
     expect(root).toContain(`{ rel: "canonical", href: "${BASE}/" }`);
     expect(root).toContain('"og:locale"');
