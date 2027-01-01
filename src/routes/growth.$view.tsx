@@ -1,5 +1,5 @@
 import { createFileRoute, Link, notFound } from "@tanstack/react-router";
-import { Download, FileImage, FileText, MessageCircle } from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowUpDown, Download, FileImage, FileText, MessageCircle } from "lucide-react";
 import { useMemo, useState } from "react";
 import { GrowthCatalog } from "@/components/bi/growth-catalog";
 import { GrowthSelect } from "@/components/bi/growth-controls";
@@ -32,6 +32,7 @@ import {
   shareReportFile,
   summarizeReport,
 } from "@/lib/bi/report-export";
+import { nextSort, sortRows, type TableSort } from "@/lib/bi/table-sort";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/components/bi/auth-state";
 import {
@@ -181,19 +182,63 @@ function GroupedView({
   groupBy: "channelId" | "platform";
   channels: ReturnType<typeof useGrowth>["channels"];
 }) {
-  const groups = [...new Set(facts.map((fact) => fact[groupBy]))].sort();
+  const [sort, setSort] = useState<TableSort | null>(null);
+  const groupRows = [...new Set(facts.map((fact) => fact[groupBy]))].sort().map((group) => {
+    const scoped = facts.filter((fact) => fact[groupBy] === group);
+    return {
+      group,
+      label:
+        groupBy === "channelId"
+          ? (channels.find((channel) => channel.id === group)?.name ?? group)
+          : group,
+      receita: metricValue(scoped, "receita") ?? undefined,
+      investimento: metricValue(scoped, "investimento") ?? undefined,
+      leads: metricValue(scoped, "leads") ?? undefined,
+    };
+  });
+  const groups = sortRows(groupRows, sort);
+  const columns = [
+    { key: "label", label: groupBy === "platform" ? "Plataforma" : "Canal", align: "left" },
+    { key: "receita", label: "Receita", align: "right" },
+    { key: "investimento", label: "Investimento", align: "right" },
+    { key: "leads", label: "Leads", align: "right" },
+  ] as const;
   return (
     <Panel
       title={groupBy === "platform" ? "Desempenho por plataforma" : "Desempenho por canal"}
-      subtitle="Receita confirmada, investimento e leads agregados dos registros disponíveis."
+      subtitle="Receita confirmada, investimento e leads agregados dos registros disponíveis. Toque no título de uma coluna para ordenar; Sem dado fica por último."
     >
+      <div className="mb-3 flex flex-wrap items-center gap-2 md:hidden">
+        <label className="text-xs font-medium text-muted-foreground" htmlFor={`ordenar-${groupBy}`}>
+          Ordenar por
+        </label>
+        <select
+          id={`ordenar-${groupBy}`}
+          className="min-h-11 rounded-lg border bg-card px-3 text-sm"
+          value={sort ? `${sort.key}:${sort.direction}` : ""}
+          onChange={(e) => {
+            const [key, direction] = e.target.value.split(":");
+            setSort(key ? { key, direction: direction === "asc" ? "asc" : "desc" } : null);
+          }}
+        >
+          <option value="">Ordem original</option>
+          {columns.map((col) => (
+            <optgroup key={col.key} label={col.label}>
+              <option value={`${col.key}:desc`}>{col.label}: maior primeiro</option>
+              <option value={`${col.key}:asc`}>{col.label}: menor primeiro</option>
+            </optgroup>
+          ))}
+        </select>
+      </div>
+      {groups.length === 0 && (
+        <p role="status" className="rounded-lg border bg-card p-4 text-sm text-muted-foreground">
+          Sem dado neste recorte. Conecte a conta do canal ou ajuste o período para ver números
+          reais aqui, sem zero fingido.
+        </p>
+      )}
       <div className="grid gap-3 md:hidden">
-        {groups.map((group) => {
+        {groups.map(({ group, label }) => {
           const scoped = facts.filter((fact) => fact[groupBy] === group);
-          const label =
-            groupBy === "channelId"
-              ? (channels.find((channel) => channel.id === group)?.name ?? group)
-              : group;
           return (
             <article key={group} className="min-w-0 rounded-lg border bg-card p-4">
               <h3 className="text-sm font-semibold break-words">{label}</h3>
@@ -231,21 +276,44 @@ function GroupedView({
         <table className="w-full min-w-[720px] text-left text-sm">
           <thead className="border-b text-xs text-muted-foreground">
             <tr>
-              <th className="py-3 pr-4 font-medium">
-                {groupBy === "platform" ? "Plataforma" : "Canal"}
-              </th>
-              <th className="py-3 pr-4 text-right font-medium">Receita</th>
-              <th className="py-3 pr-4 text-right font-medium">Investimento</th>
-              <th className="py-3 text-right font-medium">Leads</th>
+              {columns.map((col) => {
+                const active = sort?.key === col.key;
+                return (
+                  <th
+                    key={col.key}
+                    scope="col"
+                    aria-sort={active ? (sort.direction === "asc" ? "ascending" : "descending") : undefined}
+                    className={cn("py-1 pr-4 font-medium", col.align === "right" && "text-right")}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => setSort((current) => nextSort(current, col.key))}
+                      aria-label={`Ordenar por ${col.label}`}
+                      className={cn(
+                        "inline-flex min-h-11 items-center gap-1 rounded-md px-2 py-2 hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2",
+                        col.align === "right" && "flex-row-reverse",
+                        active && "text-foreground",
+                      )}
+                    >
+                      {col.label}
+                      {active ? (
+                        sort.direction === "asc" ? (
+                          <ArrowUp className="size-3.5" aria-hidden />
+                        ) : (
+                          <ArrowDown className="size-3.5" aria-hidden />
+                        )
+                      ) : (
+                        <ArrowUpDown className="size-3.5 opacity-50" aria-hidden />
+                      )}
+                    </button>
+                  </th>
+                );
+              })}
             </tr>
           </thead>
           <tbody>
-            {groups.map((group) => {
+            {groups.map(({ group, label }) => {
               const scoped = facts.filter((fact) => fact[groupBy] === group);
-              const label =
-                groupBy === "channelId"
-                  ? (channels.find((channel) => channel.id === group)?.name ?? group)
-                  : group;
               return (
                 <tr key={group} className="border-b last:border-0">
                   <td className="py-3 pr-4 font-medium">{label}</td>
