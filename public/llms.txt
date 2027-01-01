@@ -28,6 +28,7 @@
 - [Dashboard de marketing: o que medir para decidir, sem enfeite](https://sinal-tawny.vercel.app/artigos/dashboard-de-marketing-o-que-medir.html): Um dashboard de marketing útil mostra cobertura, investimento, leads, receita conferida, CAC, CPL e ROAS por canal. O que entra, o que sai e como ordenar a leitura.
 - [Período de análise de marketing: 7, 30 ou 90 dias?](https://sinal-tawny.vercel.app/artigos/periodo-de-analise-de-marketing.html): Escolher o período certo evita decidir verba por ruído. Quando olhar 7, 30 e 90 dias, como comparar com o período anterior e o que manter fixo.
 - [Rotina semanal de Growth: a reunião que decide verba](https://sinal-tawny.vercel.app/artigos/rotina-semanal-de-growth.html): Uma rotina semanal curta de Growth: o que olhar, em que ordem, como registrar a decisão e o que nunca decidir sem dado conectado.
+- [Compartilhar relatório de marketing sem cada um ver um número](https://sinal-tawny.vercel.app/artigos/compartilhar-relatorio-de-marketing-mesma-leitura.html): Empresa, canal, período, fonte e hora da leitura: o recorte que precisa viajar junto com o relatório para a reunião decidir sobre o mesmo número.
 
 ## Regras de leitura dos números
 

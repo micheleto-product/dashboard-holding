@@ -16,6 +16,7 @@ import {
   serializePreferences,
   type AppPreferences,
 } from "@/lib/bi/preferences";
+import { buildViewUrl, parseViewLink } from "@/lib/bi/view-link";
 
 type Theme = "dark" | "light";
 
@@ -29,6 +30,15 @@ type AppState = {
 };
 
 const Ctx = createContext<AppState | null>(null);
+
+/** Reflete empresa e período na URL, sem recarregar, para o link abrir no mesmo recorte. */
+function reflectInUrl(prefs: AppPreferences) {
+  try {
+    window.history.replaceState(null, "", buildViewUrl(window.location.href, prefs));
+  } catch {
+    /* URL não pode ser alterada: segue sem link da visão */
+  }
+}
 
 function savePreferences(prefs: AppPreferences) {
   try {
@@ -52,9 +62,14 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
         localStorage.getItem(PREFERENCES_STORAGE_KEY),
         BRANDS.map((b) => b.id),
       );
-      prefsRef.current = saved;
-      if (saved.period) setPeriodState(saved.period);
-      if (saved.brandId) setBrandIdState(saved.brandId);
+      // Link compartilhado vence o salvo neste aparelho: quem recebeu
+      // abre exatamente na empresa e no período de quem enviou.
+      const fromLink = parseViewLink(window.location.search, BRANDS.map((b) => b.id));
+      const merged = { ...saved, ...fromLink };
+      prefsRef.current = merged;
+      if (merged.period) setPeriodState(merged.period);
+      if (merged.brandId) setBrandIdState(merged.brandId);
+      if (fromLink.period || fromLink.brandId) savePreferences(merged);
     } catch {
       /* segue no padrão */
     }
@@ -64,6 +79,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     setPeriodState(p);
     prefsRef.current = { ...prefsRef.current, period: p };
     savePreferences(prefsRef.current);
+    reflectInUrl(prefsRef.current);
   }, []);
 
   const setBrandId = useCallback((id: string) => {
@@ -71,6 +87,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     if (BRANDS.some((b) => b.id === id)) {
       prefsRef.current = { ...prefsRef.current, brandId: id };
       savePreferences(prefsRef.current);
+      reflectInUrl(prefsRef.current);
     }
   }, []);
 

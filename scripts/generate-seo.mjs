@@ -406,6 +406,35 @@ const articles = [
     ],
     related: ["experimentos-de-growth-com-criterio", "periodo-de-analise-de-marketing", "relatorio-de-growth-para-decidir-verba"],
   },
+  {
+    slug: "compartilhar-relatorio-de-marketing-mesma-leitura",
+    title: "Compartilhar relatório de marketing sem cada um ver um número",
+    description:
+      "Empresa, canal, período, fonte e hora da leitura: o recorte que precisa viajar junto com o relatório para a reunião decidir sobre o mesmo número.",
+    keyword: "compartilhar relatório de marketing",
+    date: "2026-12-31",
+    dateBr: "31/12/2026",
+    intro:
+      "Boa parte das reuniões de marketing trava numa discussão que não é sobre o canal: é sobre qual número vale. Um olhou 7 dias, outro olhou 30, um terceiro abriu outra empresa do grupo. Compartilhar relatório é compartilhar o recorte, não só a tela.",
+    sections: [
+      ["O recorte que precisa viajar junto", [
+        "Empresa, canal ou conjunto de canais, período e comparação com o período anterior formam o recorte. Sem isso, CPL, CAC e ROAS mudam de valor conforme quem abre, porque numerador e denominador saem do mesmo escopo.",
+        "Exemplo ilustrativo: o mesmo canal com CPL de R$ 20 em 30 dias pode mostrar R$ 35 nos últimos 7 dias de uma semana fraca. Os dois números podem estar certos; a decisão muda conforme a janela combinada. Exemplo só para mostrar a leitura, não é resultado de nenhuma empresa.",
+      ]],
+      ["Fonte e hora da leitura", [
+        "Junto do recorte vão a fonte e a hora da última leitura de cada canal. Canal sem conta conectada aparece como Sem dado, nunca como zero, e leitura velha pede atualização antes de decidir verba.",
+        "Quem recebe o relatório precisa saber se está vendo dado real de conta conectada, importação ou demonstração identificada. Misturar os três sem rótulo destrói a confiança no painel inteiro.",
+      ]],
+      ["Link do recorte em vez de print solto", [
+        "Print congela o número e perde o contexto. Link que abre na mesma empresa e no mesmo período deixa cada pessoa conferir o canal, a cobertura e o período anterior antes de opinar.",
+        "O link do recorte não precisa carregar dado nem senha: só empresa e período. Quem abre entra com a própria conta e vê apenas o que a permissão dela permite, então compartilhar a visão não compartilha acesso.",
+      ]],
+      ["Feche a leitura com decisão registrada", [
+        "Mesmo recorte, mesma fonte e mesma hora transformam a reunião em decisão: escalar, manter ou cortar, com hipótese, critério de sucesso e de pausa registrados como experimento. Na semana seguinte, confere-se o critério, não a lembrança de cada um.",
+      ]],
+    ],
+    related: ["rotina-semanal-de-growth", "periodo-de-analise-de-marketing", "relatorio-de-growth-para-decidir-verba"],
+  },
 ];
 
 const esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;");

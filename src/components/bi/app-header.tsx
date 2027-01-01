@@ -1,6 +1,6 @@
 import { Link, useRouterState } from "@tanstack/react-router";
-import { Moon, PlugZap, Sun } from "lucide-react";
-import { Fragment } from "react";
+import { Check, Link2, Moon, PlugZap, Sun } from "lucide-react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { SidebarTrigger } from "@/components/ui/sidebar";
 import { Separator } from "@/components/ui/separator";
@@ -13,6 +13,7 @@ import { QuickSearch } from "./quick-search";
 import { useAppState } from "./app-state";
 import { UserMenu, useAuth } from "./auth-state";
 import { canEditData } from "@/lib/bi/auth";
+import { buildViewUrl } from "@/lib/bi/view-link";
 
 function useCrumbs(): { label: string; to?: "/" }[] {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
@@ -30,6 +31,59 @@ function useCrumbs(): { label: string; to?: "/" }[] {
     ];
   }
   return [{ label: "Sinal", to: "/" }];
+}
+
+/** Copia o link desta visão (empresa e período) para abrir no mesmo recorte. */
+function CopyViewLinkButton() {
+  const { period, brandId } = useAppState();
+  const [state, setState] = useState<"idle" | "copied" | "failed">("idle");
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => () => {
+    if (timer.current) clearTimeout(timer.current);
+  }, []);
+
+  async function copy() {
+    const url = buildViewUrl(window.location.href, { brandId, period });
+    let ok = false;
+    try {
+      await navigator.clipboard.writeText(url);
+      ok = true;
+    } catch {
+      const area = document.createElement("textarea");
+      area.value = url;
+      area.setAttribute("readonly", "");
+      area.style.position = "fixed";
+      area.style.opacity = "0";
+      document.body.appendChild(area);
+      area.select();
+      try {
+        ok = document.execCommand("copy");
+      } catch {
+        ok = false;
+      }
+      area.remove();
+    }
+    setState(ok ? "copied" : "failed");
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = setTimeout(() => setState("idle"), 2500);
+  }
+
+  return (
+    <Button
+      variant="outline"
+      size="sm"
+      className="bg-card px-2 sm:px-3"
+      onClick={copy}
+      aria-label="Copiar link desta visão, com empresa e período"
+      title="Copiar link desta visão (empresa e período). O link não carrega dado nem senha; quem abrir precisa estar logado."
+    >
+      {state === "copied" ? <Check className="text-primary" /> : <Link2 className="text-primary" />}
+      <span className="hidden lg:inline" aria-live="polite">
+        {state === "copied" ? "Link copiado" : state === "failed" ? "Não consegui copiar" : "Copiar link"}
+      </span>
+    </Button>
+  );
 }
 
 export function AppHeader() {
@@ -70,6 +124,7 @@ export function AppHeader() {
       </nav>
       <div className="ml-auto flex shrink-0 items-center gap-1.5 sm:gap-2">
         <QuickSearch />
+        <CopyViewLinkButton />
         <PeriodFilter />
         {canEditData(user) && (
           <IntegrationsSheet
