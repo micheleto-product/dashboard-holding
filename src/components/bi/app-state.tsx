@@ -1,6 +1,21 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { BRANDS } from "@/lib/bi/brands";
 import type { PeriodState } from "@/lib/bi/period";
+import {
+  PREFERENCES_STORAGE_KEY,
+  parsePreferences,
+  serializePreferences,
+  type AppPreferences,
+} from "@/lib/bi/preferences";
 
 type Theme = "dark" | "light";
 
@@ -15,13 +30,48 @@ type AppState = {
 
 const Ctx = createContext<AppState | null>(null);
 
+function savePreferences(prefs: AppPreferences) {
+  try {
+    localStorage.setItem(PREFERENCES_STORAGE_KEY, serializePreferences(prefs));
+  } catch {
+    /* aparelho sem armazenamento: segue sem lembrar */
+  }
+}
+
 export function AppStateProvider({ children }: { children: ReactNode }) {
-  const [period, setPeriod] = useState<PeriodState>({ key: "30d" });
-  const [brandId, setBrandId] = useState(BRANDS[0]?.id ?? "");
+  const [period, setPeriodState] = useState<PeriodState>({ key: "30d" });
+  const [brandId, setBrandIdState] = useState(BRANDS[0]?.id ?? "");
   const [theme, setTheme] = useState<Theme>("dark");
+  const prefsRef = useRef<AppPreferences>({});
 
   useEffect(() => {
     setTheme(document.documentElement.classList.contains("dark") ? "dark" : "light");
+    // Reabre onde a pessoa parou: período e empresa salvos neste aparelho.
+    try {
+      const saved = parsePreferences(
+        localStorage.getItem(PREFERENCES_STORAGE_KEY),
+        BRANDS.map((b) => b.id),
+      );
+      prefsRef.current = saved;
+      if (saved.period) setPeriodState(saved.period);
+      if (saved.brandId) setBrandIdState(saved.brandId);
+    } catch {
+      /* segue no padrão */
+    }
+  }, []);
+
+  const setPeriod = useCallback((p: PeriodState) => {
+    setPeriodState(p);
+    prefsRef.current = { ...prefsRef.current, period: p };
+    savePreferences(prefsRef.current);
+  }, []);
+
+  const setBrandId = useCallback((id: string) => {
+    setBrandIdState(id);
+    if (BRANDS.some((b) => b.id === id)) {
+      prefsRef.current = { ...prefsRef.current, brandId: id };
+      savePreferences(prefsRef.current);
+    }
   }, []);
 
   const toggleTheme = useCallback(() => {
@@ -39,7 +89,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo(
     () => ({ period, setPeriod, brandId, setBrandId, theme, toggleTheme }),
-    [period, brandId, theme, toggleTheme],
+    [period, setPeriod, brandId, setBrandId, theme, toggleTheme],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

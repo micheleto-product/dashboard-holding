@@ -318,6 +318,94 @@ const articles = [
     ],
     related: ["cobertura-de-dados-de-marketing", "relatorio-de-growth-para-decidir-verba", "google-analytics-4-e-search-console"],
   },
+  {
+    slug: "dashboard-de-marketing-o-que-medir",
+    title: "Dashboard de marketing: o que medir para decidir, sem enfeite",
+    description:
+      "Um dashboard de marketing útil mostra cobertura, investimento, leads, receita conferida, CAC, CPL e ROAS por canal. O que entra, o que sai e como ordenar a leitura.",
+    keyword: "dashboard de marketing o que medir",
+    date: "2026-12-31",
+    dateBr: "31/12/2026",
+    intro:
+      "Dashboard de marketing não é parede de gráfico. É a tela que responde, em poucos minutos, qual canal merece o próximo real, qual precisa de ajuste e qual ainda nem está medido.",
+    sections: [
+      ["Comece pela cobertura, não pelo gráfico", [
+        "Antes de qualquer número, o painel precisa dizer quais contas estão conectadas, quais faltam, qual a fonte e a hora da última leitura. Canal sem conexão aparece como Sem dado, nunca como zero, porque zero é resultado medido e ausência é falta de medição.",
+        "Ordenar a tabela por investimento, leads ou receita ajuda a enxergar quem puxa o resultado, desde que Sem dado fique por último e não seja tratado como o pior canal. Quem não foi medido não pode ser julgado.",
+      ]],
+      ["Os números que decidem verba", [
+        "Por canal e por empresa: investimento, leads, clientes e receita conferida na venda. Sobre eles, CPL, CAC e ROAS, sempre com numerador e denominador no mesmo escopo e período. Faltou um lado da conta, a razão fica Sem dado.",
+        "Exemplo ilustrativo: ordenar os canais por investimento mostra onde o dinheiro está; ordenar por leads mostra onde a resposta está. Se os dois rankings não conversam, ali mora a investigação. Exemplo só para mostrar a leitura, não é resultado de nenhuma empresa.",
+      ]],
+      ["O que deixar de fora", [
+        "Métrica de vaidade sem ligação com decisão, como alcance solto sem clique, lead ou receita no mesmo recorte, ocupa a tela e atrasa a decisão. Ela pode existir na página do canal, com fonte e hora, mas não manda na verba sozinha.",
+        "Também sai o número sem dono: toda métrica do painel precisa ter uma decisão associada, como escalar, manter, cortar ou conectar a conta que falta.",
+      ]],
+      ["Da leitura para a ação", [
+        "Cada mudança de verba vira experimento com hipótese, métrica, critério de sucesso e de pausa definidos antes de rodar. O dashboard mostra o antes e o depois no mesmo escopo, e a decisão registrada fecha o ciclo.",
+        "No celular, a mesma leitura precisa caber em cards legíveis, com ordenação simples e resumo compartilhável para quem decide entre reuniões. Painel que só funciona em monitor grande não acompanha o ritmo de quem decide.",
+      ]],
+    ],
+    related: ["relatorio-de-growth-para-decidir-verba", "cobertura-de-dados-de-marketing", "dados-de-marketing-atualizados-para-decidir"],
+  },
+  {
+    slug: "periodo-de-analise-de-marketing",
+    title: "Período de análise de marketing: 7, 30 ou 90 dias?",
+    description:
+      "Escolher o período certo evita decidir verba por ruído. Quando olhar 7, 30 e 90 dias, como comparar com o período anterior e o que manter fixo.",
+    keyword: "período de análise de marketing",
+    date: "2026-12-31",
+    dateBr: "31/12/2026",
+    intro:
+      "O mesmo canal pode parecer ótimo em 7 dias e fraco em 30. Não é o canal que mudou de ideia: é a janela de leitura. Período curto mostra movimento, período longo mostra tendência, e misturar os dois sem critério gera decisão por ruído.",
+    sections: [
+      ["7 dias: movimento, não veredito", [
+        "A semana serve para perceber quebra, pico ou queda brusca e investigar rápido: campanha pausada, página fora do ar, verba que acabou. Com poucos dias, um fim de semana forte ou um feriado distorce a média, então 7 dias pedem investigação, não corte definitivo de canal.",
+        "Exemplo ilustrativo: um canal com 3 leads numa semana e 5 na anterior cresceu muito em percentual, mas continua pequeno em volume. Percentual sem volume engana. Exemplo só para mostrar a leitura, não é resultado de nenhuma empresa.",
+      ]],
+      ["30 dias: a janela da decisão de verba", [
+        "Trinta dias equilibram volume e atualidade e combinam com o ciclo mensal de orçamento. É a janela padrão para comparar canais, calcular CPL, CAC e ROAS com numerador e denominador no mesmo escopo e decidir onde entra o próximo real.",
+        "Compare sempre com os 30 dias anteriores, na mesma empresa e no mesmo canal. Comparar 30 dias com 7 dias, ou este mês com o mês de outro canal, produz variação falsa.",
+      ]],
+      ["90 dias: tendência e sazonalidade", [
+        "O trimestre mostra se o crescimento se sustenta, se o CAC está subindo aos poucos e se um mês bom foi só sazonalidade. Decisão estrutural, como abrir canal novo ou encerrar um canal, pede essa janela mais longa, junto com a cobertura: canal sem dado conectado continua Sem dado em qualquer período.",
+      ]],
+      ["Mantenha a régua fixa", [
+        "Defina a janela padrão da empresa, registre a escolha e reabra a leitura sempre nela. Trocar de período a cada reunião até achar o número que agrada é o caminho mais curto para decidir errado com gráfico bonito.",
+        "Quando mudar a janela de propósito, diga o motivo na leitura: investigar uma queda, fechar o trimestre ou comparar campanhas. Período é parte do método, não enfeite do relatório.",
+      ]],
+    ],
+    related: ["dashboard-de-marketing-o-que-medir", "relatorio-de-growth-para-decidir-verba", "dados-de-marketing-atualizados-para-decidir"],
+  },
+  {
+    slug: "rotina-semanal-de-growth",
+    title: "Rotina semanal de Growth: a reunião que decide verba",
+    description:
+      "Uma rotina semanal curta de Growth: o que olhar, em que ordem, como registrar a decisão e o que nunca decidir sem dado conectado.",
+    keyword: "rotina semanal de growth",
+    date: "2026-12-31",
+    dateBr: "31/12/2026",
+    intro:
+      "Growth não é um relatório bonito no fim do mês. É uma rotina curta e repetida: olhar os mesmos números, na mesma ordem, e sair com uma decisão registrada. Sem rotina, cada reunião vira opinião nova sobre gráfico velho.",
+    sections: [
+      ["Antes da reunião: dado fresco e cobertura", [
+        "Confira a hora da última leitura de cada canal e a cobertura: canal sem conta conectada aparece como Sem dado e fica fora da decisão, nunca como zero. Decidir verba sobre leitura velha ou canal ausente é decidir no escuro.",
+        "Mantenha a janela padrão, por exemplo 30 dias comparados com os 30 anteriores, e reabra sempre nela. Trocar de período até achar o número que agrada quebra a rotina.",
+      ]],
+      ["A ordem da leitura", [
+        "Comece pelo resultado: receita conferida, leads e investimento no mesmo escopo. Depois a eficiência: CPL, CAC e ROAS só com numerador e denominador juntos. Por último, canal a canal, ordenado pelo que mais pesou no resultado, não pelo que mais chamou atenção.",
+        "Exemplo ilustrativo: se o CPL subiu mas os leads qualificados subiram junto, a decisão pode ser manter e testar a página, não cortar o canal. Exemplo só para mostrar a leitura, não é resultado de nenhuma empresa.",
+      ]],
+      ["Toda decisão vira experimento", [
+        "Escalar, manter ou cortar entra como experimento com hipótese, métrica, critério de sucesso e de pausa definidos antes. Na semana seguinte, a rotina confere o critério, não a memória de quem estava na sala.",
+        "Aprendizado registrado vale mais que acerto esquecido: anote o que foi testado, o que aconteceu e o que muda na próxima semana, mesmo quando o resultado foi neutro.",
+      ]],
+      ["Feche com dono e prazo", [
+        "Cada decisão sai com responsável e data de revisão. Rotina sem dono vira conversa; conversa sem registro não acumula aprendizado nem prova método para quem investe ou compra.",
+      ]],
+    ],
+    related: ["experimentos-de-growth-com-criterio", "periodo-de-analise-de-marketing", "relatorio-de-growth-para-decidir-verba"],
+  },
 ];
 
 const esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;");

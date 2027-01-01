@@ -9,6 +9,7 @@ import { SinalMark } from "./sinal-logo";
 import { getSection } from "@/lib/bi/sections.meta";
 import { PeriodFilter } from "./period-filter";
 import { IntegrationsSheet } from "./integrations-sheet";
+import { QuickSearch } from "./quick-search";
 import { useAppState } from "./app-state";
 import { UserMenu, useAuth } from "./auth-state";
 import { canEditData } from "@/lib/bi/auth";
@@ -68,6 +69,7 @@ export function AppHeader() {
         ))}
       </nav>
       <div className="ml-auto flex shrink-0 items-center gap-1.5 sm:gap-2">
+        <QuickSearch />
         <PeriodFilter />
         {canEditData(user) && (
           <IntegrationsSheet

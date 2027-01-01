@@ -20,7 +20,10 @@ export function PeriodFilter() {
       open={open}
       onOpenChange={(o) => {
         setOpen(o);
-        if (o) setShowCalendar(period.key === "custom");
+        if (o) {
+          setShowCalendar(period.key === "custom");
+          setDraft(period.range);
+        }
       }}
     >
       <PopoverTrigger asChild>
