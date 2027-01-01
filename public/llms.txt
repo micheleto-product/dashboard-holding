@@ -25,6 +25,9 @@
 - [Payback do CAC: em quantos meses o cliente se paga](https://sinal-tawny.vercel.app/artigos/payback-do-cac-em-quantos-meses.html): Payback do CAC é o tempo para o cliente devolver o custo de aquisição. Como calcular com margem, por que o prazo importa tanto quanto o valor e o erro de usar receita bruta.
 - [Churn e retenção: crescer sem encher balde furado](https://sinal-tawny.vercel.app/artigos/churn-e-retencao-de-clientes.html): Churn é a taxa de clientes que cancelam. Como calcular, a diferença para retenção e por que adquirir cliente novo sem cuidar de quem já é cliente sai caro.
 - [Dado de marketing atualizado: fonte, hora da leitura e frescor](https://sinal-tawny.vercel.app/artigos/dados-de-marketing-atualizados-para-decidir.html): Número sem fonte e sem hora da leitura engana a decisão de verba. Como separar leitura frequente de tempo real e quando tratar o dado como desatualizado.
+- [Dashboard de marketing: o que medir para decidir, sem enfeite](https://sinal-tawny.vercel.app/artigos/dashboard-de-marketing-o-que-medir.html): Um dashboard de marketing útil mostra cobertura, investimento, leads, receita conferida, CAC, CPL e ROAS por canal. O que entra, o que sai e como ordenar a leitura.
+- [Período de análise de marketing: 7, 30 ou 90 dias?](https://sinal-tawny.vercel.app/artigos/periodo-de-analise-de-marketing.html): Escolher o período certo evita decidir verba por ruído. Quando olhar 7, 30 e 90 dias, como comparar com o período anterior e o que manter fixo.
+- [Rotina semanal de Growth: a reunião que decide verba](https://sinal-tawny.vercel.app/artigos/rotina-semanal-de-growth.html): Uma rotina semanal curta de Growth: o que olhar, em que ordem, como registrar a decisão e o que nunca decidir sem dado conectado.
 
 ## Regras de leitura dos números
 
